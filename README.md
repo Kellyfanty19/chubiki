@@ -1,0 +1,2 @@
+# chubiki
+chubiki-novelliegame
