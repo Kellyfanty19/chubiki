@@ -1,0 +1,67 @@
+{
+  "sceneId": "plob_scene",
+  "startNodeId": "plob_start",
+  "nodes": [
+    {
+      "id": "plob_start",
+      "speaker": "Narrator",
+      "text": "Следуя по синему следу в левой части карты, вы находите Плоба — большого синего Чубика. Он сидит слегка грустный и отчаявшийся.",
+      "hint": "Плоб упрям, но ценит искреннее участие.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Вернись-ка на своё место, без тебя сайт не такой красивый.",
+          "nextNodeId": "plob_stubborn",
+          "moodDelta": -10,
+          "triggerChallengeId": "PlobWall"
+        },
+        {
+          "text": "Что случилось, почему ты ушёл?",
+          "nextNodeId": "plob_butterfly_story",
+          "moodDelta": 5,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "plob_stubborn",
+      "speaker": "Plob",
+      "text": "Хм... ты даже не спросил, почему я ушёл! Ладно, раз ты добрался сквозь мои копии — я тебя слушаю.",
+      "hint": "Теперь самое время спросить по-доброму, что случилось.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Прости. Что случилось, почему ты ушёл?",
+          "nextNodeId": "plob_butterfly_story",
+          "moodDelta": 5,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "plob_butterfly_story",
+      "speaker": "Plob",
+      "text": "Я увидел здесь красивую бабочку и побежал за ней... но я слишком большой и медленный, чтобы успеть на неё посмотреть.",
+      "hint": "Осмотрись поблизости — бабочка наверняка сидит на цветке совсем рядом.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Поискать бабочку на ближайшем цветке и показать Плобу",
+          "nextNodeId": "plob_happy",
+          "moodDelta": 10,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "plob_happy",
+      "speaker": "Plob",
+      "text": "Ого, вот она! Спасибо тебе огромное! Теперь я спокойно вернусь на своё место.",
+      "hint": "Плоб возвращается к регистрации!",
+      "moodDelta": 5,
+      "nextNodeId": null,
+      "choices": []
+    }
+  ]
+}
+

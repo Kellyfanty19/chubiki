@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Chubiki</RootNamespace>
+    <AssemblyName>Chubiki</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- UnityBridge is compiled inside Unity (UNITY_5_3_OR_NEWER) and excluded from the .NET Console build -->
+    <Compile Remove="UnityBridge/**" />
+    <None Include="UnityBridge/**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Data/**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>
+

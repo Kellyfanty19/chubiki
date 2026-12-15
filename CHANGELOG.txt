@@ -1,0 +1,13 @@
+# CHANGELOG — Chubiki (Чубики)
+
+## v0.1–v0.11 (Архитектура ядра C# + Unity 2D Bridge) — 2026-12-15
+- Приведены в порядок имена файлов и папок по ТЗ: `Chubiki/`, `CHANGELOG.txt`, `README.txt`, `TESTS_Bulisheva.docx`.
+- Инициализирован проект `Chubiki/Chubiki.csproj` с изоляцией `UnityBridge/` и автокопированием `Data/`.
+- Реализованы Pure C# модели (`Models/`): `Player`, `CharacterRole`, `SeriousCharacter`, `ComicCharacter`, `DialogueNode`, `DialogueChoice`, `DialogueScene`, `GameRecord`, `DifficultyLevel`, `ChallengeOutcome`.
+- Реализовано пользовательское исключение `Exceptions/ChubikiGameException.cs` (R7).
+- Реализованы Pure C# системы (`Systems/`): `GameEngine` (с C#-событиями для Unity 2D), `DialogueManager` (JSON), `MoodSystem`, `ChallengeManager` (4 испытания: `PlobWall`, `BlimGaze`, `NanoEscort`, `DapHills`), `DifficultySettings` (`Easy`/`Hard`), `RecordManager` (Топ-5 в `records.txt`), `IChallengePrompt`.
+- Созданы все 6 JSON-сценариев диалогов в `Chubiki/Data/Dialogues/` по сюжету `plot.txt`.
+- Реализован консольный интерфейс `ConsoleUI/` (`Program`, `ConsoleRenderer`, `InputValidator`) для проверки требований R1–R9.
+- Реализован слой интеграции под Unity 2D (`UnityBridge/`): `StoryController`, `HudController2D`, `PlayerMovement2D`, `ChubikNPC2D`.
+- Проверена компиляция Roslyn C# 9.0 (0 ошибок, 0 предупреждений) и полное сквозное прохождение игры.
+
