@@ -1,4 +1,5 @@
 #if UNITY_5_3_OR_NEWER
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using Chubiki.Models;
@@ -7,7 +8,7 @@ using Chubiki.Systems;
 namespace Chubiki.UnityBridge
 {
     /// <summary>
-    /// Event-driven Unity 2D HUD controller:
+    /// Event-driven Unity 6 (2D) HUD controller using TextMeshProUGUI (TMP_Text):
     /// - Top-right: Mood slider, mood label, and timer
     /// - Top-left: Context hints and found Chubiks counter (0/4)
     /// </summary>
@@ -15,12 +16,12 @@ namespace Chubiki.UnityBridge
     {
         [Header("Top-Right: Mood & Timer")]
         [SerializeField] private Slider? moodSlider;
-        [SerializeField] private Text? moodLabelText;
-        [SerializeField] private Text? timerText;
+        [SerializeField] private TMP_Text? moodLabelText;
+        [SerializeField] private TMP_Text? timerText;
 
         [Header("Top-Left: Hints & Progress")]
-        [SerializeField] private Text? hintText;
-        [SerializeField] private Text? progressText;
+        [SerializeField] private TMP_Text? hintText;
+        [SerializeField] private TMP_Text? progressText;
 
         private GameEngine? _engine;
 

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using Fungus;
+using Chubiki.Exceptions;
 using Chubiki.Models;
 using Chubiki.Systems;
 
@@ -11,13 +12,15 @@ namespace Chubiki.UnityBridge
 {
     /// <summary>
     /// Main Unity 2D scene controller connecting Pure C# GameEngine & DialogueManager
-    /// to Fungus Flowchart/SayDialog, 2D player movement, and persistent records.
+    /// to MainMenuController2D, Fungus Flowchart/SayDialog, 2D player movement, and persistent records.
     /// </summary>
     public class StoryController : MonoBehaviour, IChallengePrompt
     {
         [Header("Scene References")]
         [SerializeField] private Flowchart? flowchart;
         [SerializeField] private HudController2D? hud;
+        [SerializeField] private GameObject? hudRoot;
+        [SerializeField] private MainMenuController2D? mainMenu;
         [SerializeField] private PlayerMovement2D? playerMovement;
 
         [Header("Session Settings")]
@@ -39,16 +42,88 @@ namespace Chubiki.UnityBridge
 
         private void Start()
         {
+            // Lock movement and show Main Menu instead of auto-starting the session
+            SetMovementLocked(true);
+            SetHudVisible(false);
+
+            if (mainMenu is not null)
+            {
+                mainMenu.ShowMainMenu();
+            }
+            else
+            {
+                // Fallback if scene is tested without MainMenuController2D
+                BeginGameWithLogin(defaultPlayerName);
+            }
+        }
+
+        /// <summary>
+        /// Called by MainMenuController2D after the player confirms their Login in IntroRegistrationPanel.
+        /// Starts the session, reveals HUD, plays 00_intro.json, and unlocks WASD movement once intro ends.
+        /// </summary>
+        public bool BeginGameWithLogin(string login)
+        {
             if (Engine is null)
             {
-                return;
+                return false;
             }
 
-            Engine.StartNewSession(defaultPlayerName, initialDifficulty);
+            string cleanLogin = string.IsNullOrWhiteSpace(login) ? defaultPlayerName : login.Trim();
+
+            Engine.StartNewSession(cleanLogin, initialDifficulty);
+            SetHudVisible(true);
             hud?.Bind(Engine);
 
-            // Launch intro dialogue when entering the white website space
             StartDialogueScene("00_intro.json");
+            return true;
+        }
+
+        /// <summary>
+        /// Stops the current session and returns cleanly to MainMenuPanel (R1).
+        /// </summary>
+        public void ReturnToMainMenu()
+        {
+            Engine?.StopSession();
+            _activeCharacter = null;
+            _activeNpc = null;
+            IsDialogueOpen = false;
+
+            SetMovementLocked(true);
+            SetHudVisible(false);
+            mainMenu?.ShowMainMenu();
+        }
+
+        /// <summary>
+        /// Safely loads Top-5 records for the Saves/Records panel (later backed by SQL IRecordRepository).
+        /// </summary>
+        public IReadOnlyList<GameRecord> GetTopRecords()
+        {
+            if (Engine is null)
+            {
+                return Array.Empty<GameRecord>();
+            }
+
+            try
+            {
+                return Engine.RecordManager.LoadTopRecords();
+            }
+            catch (ChubikiGameException ex)
+            {
+                Debug.LogWarning($"[StoryController] Failed to load records: {ex.Message}");
+                return Array.Empty<GameRecord>();
+            }
+        }
+
+        private void SetHudVisible(bool visible)
+        {
+            if (hudRoot is not null)
+            {
+                hudRoot.SetActive(visible);
+            }
+            else if (hud is not null)
+            {
+                hud.gameObject.SetActive(visible);
+            }
         }
 
         private void Update()

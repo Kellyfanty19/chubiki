@@ -1,0 +1,46 @@
+{
+  "sceneId": "nano_scene",
+  "startNodeId": "nano_start",
+  "nodes": [
+    {
+      "id": "nano_start",
+      "speaker": "Narrator",
+      "text": "Посередине сверху на белой равнине стоит жёлтый Нано и озадаченно крутит головой.",
+      "hint": "Нано быстрый и легкомысленный — не дай ему снова потеряться!",
+      "moodDelta": 0,
+      "nextNodeId": "nano_talk",
+      "choices": []
+    },
+    {
+      "id": "nano_talk",
+      "speaker": "Nano",
+      "text": "Кажется, я далеко убежал... Когда все разбегались, я подумал, что буду первым! А потом понял, что вообще не знаю, где выход.",
+      "hint": "Иди рядом с Нано, чтобы довести его до компании.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Пойдём вместе, я провожу тебя обратно к друзьям!",
+          "nextNodeId": "nano_finish",
+          "moodDelta": 5,
+          "triggerChallengeId": "NanoEscort"
+        },
+        {
+          "text": "Эх ты, спринтер! Держись рядом и не убегай.",
+          "nextNodeId": "nano_finish",
+          "moodDelta": 0,
+          "triggerChallengeId": "NanoEscort"
+        }
+      ]
+    },
+    {
+      "id": "nano_finish",
+      "speaker": "Nano",
+      "text": "Йуху! Я первый на месте! Ну... почти первый. Спасибо, что догнал!",
+      "hint": "Нано вернулся к собирающейся компании!",
+      "moodDelta": 8,
+      "nextNodeId": null,
+      "choices": []
+    }
+  ]
+}
+

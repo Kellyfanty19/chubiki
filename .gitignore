@@ -1,9 +1,24 @@
 /INSTRUCTION.txt
 /ТЗ_по_игре
-/whaidid
+/whaidid.txt
 /стэк:
-/plot
+/plot.txt
 
 # C# / .NET
 bin/
 obj/
+
+# Unity generated folders
+UnityProject/Library/
+UnityProject/Temp/
+UnityProject/Logs/
+UnityProject/UserSettings/
+UnityProject/MemoryCaptures/
+UnityProject/obj/
+UnityProject/.vscode/
+UnityProject/*.csproj
+UnityProject/*.sln
+UnityProject/*.slnx
+
+# Local Fungus package (embedded git repo, kept locally in Assets/Fungus)
+UnityProject/Assets/Fungus/

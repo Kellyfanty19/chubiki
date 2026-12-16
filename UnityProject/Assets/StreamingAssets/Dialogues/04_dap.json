@@ -1,0 +1,46 @@
+{
+  "sceneId": "dap_scene",
+  "startNodeId": "dap_start",
+  "nodes": [
+    {
+      "id": "dap_start",
+      "speaker": "Narrator",
+      "text": "Чуть подальше от места Блима раскинулась яркая цветочная поляна. Там, в радостном настроении, сидит оранжевый Дап — сердечко компании.",
+      "hint": "Дап обожает приключения и всегда на позитиве!",
+      "moodDelta": 5,
+      "nextNodeId": "dap_talk",
+      "choices": []
+    },
+    {
+      "id": "dap_talk",
+      "speaker": "Dap",
+      "text": "Привет! Мне было так интересно, что там дальше за цветами! Тут так красиво!",
+      "hint": "Попроси Дапа вернуться — друзья уже заждались его.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Пойдём к друзьям, Дап! Все уже заждались тебя у регистрации.",
+          "nextNodeId": "dap_jump",
+          "moodDelta": 8,
+          "triggerChallengeId": "DapHills"
+        },
+        {
+          "text": "Поляна супер, но без тебя сайт не соберётся воедино!",
+          "nextNodeId": "dap_jump",
+          "moodDelta": 10,
+          "triggerChallengeId": "DapHills"
+        }
+      ]
+    },
+    {
+      "id": "dap_jump",
+      "speaker": "Dap",
+      "text": "Ура! Вместе мы справимся! Смотри, все уже на месте — пора возвращаться!",
+      "hint": "Дап радостно перекатывается обратно к друзьям!",
+      "moodDelta": 10,
+      "nextNodeId": null,
+      "choices": []
+    }
+  ]
+}
+

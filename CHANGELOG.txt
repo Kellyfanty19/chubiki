@@ -11,3 +11,9 @@
 - Реализован слой интеграции под Unity 2D (`UnityBridge/`): `StoryController`, `HudController2D`, `PlayerMovement2D`, `ChubikNPC2D`.
 - Проверена компиляция Roslyn C# 9.0 (0 ошибок, 0 предупреждений) и полное сквозное прохождение игры.
 
+## v0.12 (Unity 6.7 HUD + Главное меню и Интро-регистрация) — 2026-12-16
+- `UnityBridge/HudController2D.cs`: переведён на `TMPro.TMP_Text` (`TextMeshProUGUI`) для Unity 6.7.
+- `UnityBridge/StoryController.cs`: убран автостарт сессии из `Start()` (при запуске открывается `MainMenuPanel`, движение заблокировано, HUD скрыт); добавлены `BeginGameWithLogin(string)`, `ReturnToMainMenu()` и `GetTopRecords()`.
+- `UnityBridge/MainMenuController2D.cs`: добавлен контроллер для `MainMenuPanel` (`Play`, `Rules`, `Saves`, `Exit`), `RulesPanel`, `SavesPanel` и `IntroRegistrationPanel` (5-секундный таймер интро, поле `TMP_InputField` для логина и анимация звёздочек `********` для пароля).
+- Создано и обновлено подробное руководство по интеграции в Unity 6.7 (`whaidid.txt`).
+

@@ -1,0 +1,46 @@
+{
+  "sceneId": "blim_scene",
+  "startNodeId": "blim_start",
+  "nodes": [
+    {
+      "id": "blim_start",
+      "speaker": "Narrator",
+      "text": "Путь ведёт через розовую «хмурю» — небольшую обидчивую бурю. В её центре стоит розовый Блим, отвернувшись от всех.",
+      "hint": "Блим обидчив: ему критически важно твоё внимание.",
+      "moodDelta": 0,
+      "nextNodeId": "blim_complaint",
+      "choices": []
+    },
+    {
+      "id": "blim_complaint",
+      "speaker": "Blim",
+      "text": "Никто не обратил на меня внимания, когда я звал их! Они просто меня не заметили, вот я и ушёл!",
+      "hint": "Любой ответ приведёт к проверке внимательности — следи, куда смотрит Блим!",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Они не специально, вернись пожалуйста на место.",
+          "nextNodeId": "blim_after_gaze",
+          "moodDelta": -5,
+          "triggerChallengeId": "BlimGaze"
+        },
+        {
+          "text": "Хорошо, я тебя слышу. Но как тебя тогда вернуть?",
+          "nextNodeId": "blim_after_gaze",
+          "moodDelta": 5,
+          "triggerChallengeId": "BlimGaze"
+        }
+      ]
+    },
+    {
+      "id": "blim_after_gaze",
+      "speaker": "Blim",
+      "text": "Спасибо, что обратил на меня внимание... Ладно, настроение получше — пойду на своё место!",
+      "hint": "Блим возвращается к регистрации в хорошем настроении!",
+      "moodDelta": 8,
+      "nextNodeId": null,
+      "choices": []
+    }
+  ]
+}
+
