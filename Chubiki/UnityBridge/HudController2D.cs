@@ -8,9 +8,7 @@ using Chubiki.Systems;
 namespace Chubiki.UnityBridge
 {
     /// <summary>
-    /// Event-driven Unity 6 (2D) HUD controller using TextMeshProUGUI (TMP_Text):
-    /// - Top-right: Mood slider, mood label, and timer
-    /// - Top-left: Context hints and found Chubiks counter (0/4)
+    /// Event-driven Unity 6 (2D) HUD controller using TextMeshProUGUI (TMP_Text) and Unity-safe `!= null` checks.
     /// </summary>
     public class HudController2D : MonoBehaviour
     {
@@ -23,7 +21,19 @@ namespace Chubiki.UnityBridge
         [SerializeField] private TMP_Text? hintText;
         [SerializeField] private TMP_Text? progressText;
 
+        [Header("HUD Panels (Toggled with game session)")]
+        [SerializeField] private GameObject? topLeftPanel;
+        [SerializeField] private GameObject? topRightPanel;
+        [SerializeField] private GameObject? minimapPanel;
+
         private GameEngine? _engine;
+
+        public void SetVisible(bool visible)
+        {
+            if (topLeftPanel != null) topLeftPanel.SetActive(visible);
+            if (topRightPanel != null) topRightPanel.SetActive(visible);
+            if (minimapPanel != null) minimapPanel.SetActive(visible);
+        }
 
         public void Bind(GameEngine engine)
         {
@@ -41,7 +51,7 @@ namespace Chubiki.UnityBridge
 
         public void UpdateTimer(double elapsedSeconds, int? timeLimitSeconds)
         {
-            if (timerText is null)
+            if (timerText == null)
             {
                 return;
             }
@@ -53,7 +63,7 @@ namespace Chubiki.UnityBridge
 
         public void UpdateHint(string? hint, bool show)
         {
-            if (hintText is null)
+            if (hintText == null)
             {
                 return;
             }
@@ -65,14 +75,14 @@ namespace Chubiki.UnityBridge
 
         private void HandleMoodChanged(int mood, string label)
         {
-            if (moodSlider is not null)
+            if (moodSlider != null)
             {
                 moodSlider.minValue = MoodSystem.MinMood;
                 moodSlider.maxValue = MoodSystem.MaxMood;
                 moodSlider.value = mood;
             }
 
-            if (moodLabelText is not null)
+            if (moodLabelText != null)
             {
                 moodLabelText.text = $"{mood}/100 ({label})";
             }
@@ -88,7 +98,7 @@ namespace Chubiki.UnityBridge
 
         private void UpdateProgress(int found, int total)
         {
-            if (progressText is not null)
+            if (progressText != null)
             {
                 progressText.text = $"Чубики: {found}/{total}";
             }
@@ -107,4 +117,3 @@ namespace Chubiki.UnityBridge
     }
 }
 #endif
-

@@ -10,8 +10,8 @@ using Chubiki.Models;
 namespace Chubiki.UnityBridge
 {
     /// <summary>
-    /// Controls MainMenuPanel (Play / Rules / Saves / Exit), RulesPanel, SavesPanel,
-    /// and IntroRegistrationPanel (5-second intro + Login TMP_InputField + decorative "********" password).
+    /// Controls MainMenuPanel, RulesPanel, SavesPanel, IntroRegistrationPanel,
+    /// PauseMenuPanel (Esc), and VictoryPanel (completion time + Saves + Main Menu + Quit).
     /// </summary>
     public class MainMenuController2D : MonoBehaviour
     {
@@ -20,101 +20,238 @@ namespace Chubiki.UnityBridge
 
         [Header("Menu Panels")]
         [SerializeField] private GameObject? mainMenuPanel;
+        [SerializeField] private GameObject? difficultySelectPanel;
         [SerializeField] private GameObject? rulesPanel;
         [SerializeField] private GameObject? savesPanel;
         [SerializeField] private GameObject? introRegistrationPanel;
+        [SerializeField] private GameObject? loginCard;
+        [SerializeField] private GameObject? pauseMenuPanel;
+        [SerializeField] private GameObject? victoryPanel;
+        [SerializeField] private GameObject? defeatPanel;
+
+        [Header("Victory & Defeat Panel Text")]
+        [SerializeField] private TMP_Text? victoryStatsText;
+        [SerializeField] private TMP_Text? defeatReasonText;
+
+        [Header("Intro Chubiks (UI RectTransform)")]
+        [SerializeField] private RectTransform? plob;
+        [SerializeField] private RectTransform? blim;
+        [SerializeField] private RectTransform? nano;
+        [SerializeField] private RectTransform? dap;
+
+        [Header("Scatter Offsets (X < 0 = влево, X > 0 = вправо, Y > 0 = вверх, Y < 0 = вниз)")]
+        [SerializeField] private Vector2 plobScatterOffset = new Vector2(-950f, 0f);
+        [SerializeField] private Vector2 blimScatterOffset = new Vector2(-850f, -180f);
+        [SerializeField] private Vector2 nanoScatterOffset = new Vector2(0f, 950f);
+        [SerializeField] private Vector2 dapScatterOffset = new Vector2(0f, -950f);
+
+        [Header("Intro Hero Lines & Timing")]
+        [SerializeField] private GameObject? dialogueBoxPanel;
+        [SerializeField] private TMP_Text? heroLineText;
+        [SerializeField] private float preScatterPause = 0.6f;
+        [SerializeField] private float scatterSpeed = 0.9f;
+        [SerializeField] private float lineDelay = 1.6f;
 
         [Header("Saves / Records Panel")]
         [SerializeField] private TMP_Text? savesListText;
 
-        [Header("Intro Registration Panel")]
+        [Header("Intro Login Input")]
         [SerializeField] private TMP_InputField? loginInput;
         [SerializeField] private TMP_Text? passwordDisplayText;
         [SerializeField] private TMP_Text? loginErrorText;
-        [SerializeField] private TMP_Text? introCountdownText;
         [SerializeField] private Button? continueButton;
-        [SerializeField] private float introWaitSeconds = 5f;
         [SerializeField] private float autoPasswordCharDelay = 0.06f;
+
+        private Vector2 _plobStart;
+        private Vector2 _blimStart;
+        private Vector2 _nanoStart;
+        private Vector2 _dapStart;
+        private bool _positionsCached;
 
         private Coroutine? _activeIntroRoutine;
         private bool _isSubmittingLogin;
+        private GameObject? _returnPanelAfterSaves;
+
+        public bool IsPauseMenuOpen => pauseMenuPanel != null && pauseMenuPanel.activeSelf;
+        public bool IsVictoryMenuOpen => victoryPanel != null && victoryPanel.activeSelf;
+        public bool IsSavesOpen => savesPanel != null && savesPanel.activeSelf;
+
+        private void Awake()
+        {
+            CacheChubikStartPositions();
+
+            if (loginInput != null)
+            {
+                loginInput.onSubmit.AddListener(_ => OnConfirmLoginClicked());
+            }
+        }
+
+        private void CacheChubikStartPositions()
+        {
+            if (_positionsCached)
+            {
+                return;
+            }
+
+            if (plob != null) _plobStart = plob.anchoredPosition;
+            if (blim != null) _blimStart = blim.anchoredPosition;
+            if (nano != null) _nanoStart = nano.anchoredPosition;
+            if (dap != null) _dapStart = dap.anchoredPosition;
+            _positionsCached = true;
+        }
 
         public void ShowMainMenu()
         {
+            Time.timeScale = 1f;
             StopActiveIntroRoutine();
             _isSubmittingLogin = false;
+            _returnPanelAfterSaves = mainMenuPanel;
             SetActivePanel(mainMenuPanel);
         }
 
-        /// <summary>
-        /// Button: Play -> hides MainMenuPanel and opens IntroRegistrationPanel.
-        /// </summary>
+        public void ShowPauseMenu()
+        {
+            _returnPanelAfterSaves = pauseMenuPanel;
+            SetActivePanel(pauseMenuPanel);
+        }
+
+        public void HidePauseMenu()
+        {
+            HideAllPanels();
+        }
+
+        public void ShowVictoryMenu(GameRecord record)
+        {
+            Time.timeScale = 1f;
+            StopActiveIntroRoutine();
+            _isSubmittingLogin = false;
+            _returnPanelAfterSaves = victoryPanel;
+
+            if (victoryStatsText != null)
+            {
+                int totalSec = Mathf.FloorToInt((float)record.TimeSeconds);
+                int mins = totalSec / 60;
+                int secs = totalSec % 60;
+                victoryStatsText.text =
+                    $"Игрок: {record.PlayerName}\n" +
+                    $"Время прохождения: {mins:00}:{secs:00} ({record.TimeSeconds:F1} сек.)\n" +
+                    $"Итоговое настроение: {record.FinalMood}/100\n" +
+                    $"Сложность: {record.Difficulty}";
+            }
+
+            SetActivePanel(victoryPanel);
+        }
+
+        public void ShowDefeatMenu(string reason)
+        {
+            Time.timeScale = 1f;
+            StopActiveIntroRoutine();
+            _isSubmittingLogin = false;
+            _returnPanelAfterSaves = defeatPanel;
+
+            if (defeatReasonText != null)
+            {
+                defeatReasonText.text = reason;
+            }
+
+            SetActivePanel(defeatPanel);
+        }
+
         public void OnPlayClicked()
         {
+            Time.timeScale = 1f;
             StopActiveIntroRoutine();
             _isSubmittingLogin = false;
 
-            if (loginInput is not null)
+            if (difficultySelectPanel != null)
             {
-                loginInput.text = string.Empty;
+                SetActivePanel(difficultySelectPanel);
             }
-
-            if (passwordDisplayText is not null)
+            else
             {
-                passwordDisplayText.text = string.Empty;
-            }
-
-            if (loginErrorText is not null)
-            {
-                loginErrorText.text = string.Empty;
-            }
-
-            SetActivePanel(introRegistrationPanel);
-
-            if (introWaitSeconds > 0f)
-            {
-                _activeIntroRoutine = StartCoroutine(RunIntroCountdownRoutine());
-            }
-            else if (continueButton is not null)
-            {
-                continueButton.interactable = true;
+                StartIntroWithDifficulty(DifficultyLevel.Easy);
             }
         }
 
-        /// <summary>
-        /// Button: Rules -> opens RulesPanel with world description and Back button.
-        /// </summary>
-        public void OnRulesClicked() => SetActivePanel(rulesPanel);
+        public void OnSelectEasyClicked() => StartIntroWithDifficulty(DifficultyLevel.Easy);
+        public void OnSelectMediumClicked() => StartIntroWithDifficulty(DifficultyLevel.Medium);
+        public void OnSelectHardClicked() => StartIntroWithDifficulty(DifficultyLevel.Hard);
 
-        /// <summary>
-        /// Button: Saves -> opens SavesPanel and displays Top-5 records from RecordManager (later SQL).
-        /// </summary>
+        private void StartIntroWithDifficulty(DifficultyLevel level)
+        {
+            Time.timeScale = 1f;
+            if (storyController != null)
+            {
+                storyController.SetDifficulty(level);
+            }
+
+            CacheChubikStartPositions();
+            StopActiveIntroRoutine();
+            _isSubmittingLogin = false;
+
+            ResetIntroVisuals();
+            SetActivePanel(introRegistrationPanel);
+            _activeIntroRoutine = StartCoroutine(PlayIntroSequenceRoutine());
+        }
+
+        public void OnRulesClicked()
+        {
+            _returnPanelAfterSaves = mainMenuPanel;
+            SetActivePanel(rulesPanel);
+        }
+
         public void OnSavesClicked()
         {
+            if (victoryPanel != null && victoryPanel.activeSelf)
+                _returnPanelAfterSaves = victoryPanel;
+            else if (pauseMenuPanel != null && pauseMenuPanel.activeSelf)
+                _returnPanelAfterSaves = pauseMenuPanel;
+            else
+                _returnPanelAfterSaves = mainMenuPanel;
+
             SetActivePanel(savesPanel);
             RefreshSavesList();
         }
 
-        /// <summary>
-        /// Button: Back -> returns from Rules/Saves/Intro to MainMenuPanel.
-        /// </summary>
-        public void OnBackToMainMenuClicked() => ShowMainMenu();
+        public void OnBackClicked()
+        {
+            GameObject? target = _returnPanelAfterSaves != null ? _returnPanelAfterSaves : mainMenuPanel;
+            SetActivePanel(target);
+        }
 
-        /// <summary>
-        /// Button: Exit -> quits application (and stops Play Mode in Unity Editor).
-        /// </summary>
+        public void OnBackToMainMenuClicked()
+        {
+            if (storyController != null)
+            {
+                storyController.ReturnToMainMenu();
+            }
+            else
+            {
+                ShowMainMenu();
+            }
+        }
+
+        public void OnResumeClicked()
+        {
+            if (storyController != null)
+            {
+                storyController.ResumeFromPause();
+            }
+            else
+            {
+                HidePauseMenu();
+            }
+        }
+
         public void OnExitClicked()
         {
+            Time.timeScale = 1f;
             Application.Quit();
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
 #endif
         }
 
-        /// <summary>
-        /// Button: Continue / Forward on IntroRegistrationPanel.
-        /// Validates Login, plays decorative "********" password animation, then starts the game.
-        /// </summary>
         public void OnConfirmLoginClicked()
         {
             if (_isSubmittingLogin)
@@ -122,10 +259,10 @@ namespace Chubiki.UnityBridge
                 return;
             }
 
-            string rawLogin = loginInput is not null ? loginInput.text.Trim() : string.Empty;
+            string rawLogin = loginInput != null ? loginInput.text.Trim() : string.Empty;
             if (string.IsNullOrWhiteSpace(rawLogin))
             {
-                if (loginErrorText is not null)
+                if (loginErrorText != null)
                 {
                     loginErrorText.text = "Введите логин (никнейм), чтобы начать!";
                 }
@@ -133,7 +270,7 @@ namespace Chubiki.UnityBridge
                 return;
             }
 
-            if (loginErrorText is not null)
+            if (loginErrorText != null)
             {
                 loginErrorText.text = string.Empty;
             }
@@ -143,46 +280,73 @@ namespace Chubiki.UnityBridge
             _activeIntroRoutine = StartCoroutine(AutoTypePasswordAndStartRoutine(rawLogin));
         }
 
-        private IEnumerator RunIntroCountdownRoutine()
+        private void ResetIntroVisuals()
         {
-            if (continueButton is not null)
+            if (plob != null) plob.anchoredPosition = _plobStart;
+            if (blim != null) blim.anchoredPosition = _blimStart;
+            if (nano != null) nano.anchoredPosition = _nanoStart;
+            if (dap != null) dap.anchoredPosition = _dapStart;
+
+            if (loginCard != null) loginCard.SetActive(false);
+            if (loginInput != null)
             {
-                continueButton.interactable = false;
+                loginInput.text = string.Empty;
+                loginInput.interactable = loginCard != null;
             }
 
-            float remaining = introWaitSeconds;
-            while (remaining > 0f)
+            if (passwordDisplayText != null) passwordDisplayText.text = string.Empty;
+            if (loginErrorText != null) loginErrorText.text = string.Empty;
+            if (heroLineText != null) heroLineText.text = string.Empty;
+            if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
+            if (continueButton != null) continueButton.interactable = false;
+        }
+
+        private IEnumerator PlayIntroSequenceRoutine()
+        {
+            yield return new WaitForSeconds(preScatterPause);
+
+            if (plob != null || blim != null || nano != null || dap != null)
             {
-                if (introCountdownText is not null)
+                float t = 0f;
+                while (t < 1f)
                 {
-                    introCountdownText.text = $"Чубики разбегаются... ({Mathf.CeilToInt(remaining)}с)";
+                    t += Time.deltaTime * scatterSpeed;
+                    if (plob != null) plob.anchoredPosition = Vector2.Lerp(_plobStart, _plobStart + plobScatterOffset, t);
+                    if (blim != null) blim.anchoredPosition = Vector2.Lerp(_blimStart, _blimStart + blimScatterOffset, t);
+                    if (nano != null) nano.anchoredPosition = Vector2.Lerp(_nanoStart, _nanoStart + nanoScatterOffset, Mathf.Clamp01(t * 1.25f));
+                    if (dap != null) dap.anchoredPosition = Vector2.Lerp(_dapStart, _dapStart + dapScatterOffset, t);
+                    yield return null;
                 }
-
-                yield return null;
-                remaining -= Time.deltaTime;
             }
 
-            if (introCountdownText is not null)
+            if (heroLineText != null)
             {
-                introCountdownText.text = "Введите логин и нажмите «Вперёд»!";
+                if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(true);
+                heroLineText.text = "Стойте, вы куда?";
+                yield return new WaitForSeconds(lineDelay);
+
+                heroLineText.text = "*блин, опять разбежались, что-то Claude напутал*";
+                yield return new WaitForSeconds(lineDelay);
+                if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
             }
 
-            if (continueButton is not null)
+            if (loginCard != null) loginCard.SetActive(true);
+            if (loginInput != null)
             {
-                continueButton.interactable = true;
+                loginInput.interactable = true;
+                loginInput.ActivateInputField();
             }
 
+            if (continueButton != null) continueButton.interactable = true;
             _activeIntroRoutine = null;
         }
 
         private IEnumerator AutoTypePasswordAndStartRoutine(string login)
         {
-            if (continueButton is not null)
-            {
-                continueButton.interactable = false;
-            }
+            if (continueButton != null) continueButton.interactable = false;
+            if (loginInput != null) loginInput.interactable = false;
 
-            if (passwordDisplayText is not null)
+            if (passwordDisplayText != null)
             {
                 passwordDisplayText.text = string.Empty;
                 const int asteriskCount = 8;
@@ -194,22 +358,29 @@ namespace Chubiki.UnityBridge
                 }
             }
 
+            yield return new WaitForSeconds(0.2f);
+
             HideAllPanels();
             _isSubmittingLogin = false;
             _activeIntroRoutine = null;
 
-            storyController?.BeginGameWithLogin(login);
+            bool shouldPlayJsonIntro = heroLineText == null;
+            if (storyController != null)
+            {
+                storyController.BeginGameWithLogin(login, playIntroDialogue: shouldPlayJsonIntro);
+            }
         }
 
         private void RefreshSavesList()
         {
-            if (savesListText is null)
+            if (savesListText == null)
             {
                 return;
             }
 
-            IReadOnlyList<GameRecord> records = storyController?.GetTopRecords()
-                ?? System.Array.Empty<GameRecord>();
+            IReadOnlyList<GameRecord> records = storyController != null
+                ? storyController.GetTopRecords()
+                : System.Array.Empty<GameRecord>();
 
             if (records.Count == 0)
             {
@@ -229,17 +400,25 @@ namespace Chubiki.UnityBridge
 
         private void SetActivePanel(GameObject? targetPanel)
         {
-            if (mainMenuPanel is not null) mainMenuPanel.SetActive(targetPanel == mainMenuPanel);
-            if (rulesPanel is not null) rulesPanel.SetActive(targetPanel == rulesPanel);
-            if (savesPanel is not null) savesPanel.SetActive(targetPanel == savesPanel);
-            if (introRegistrationPanel is not null) introRegistrationPanel.SetActive(targetPanel == introRegistrationPanel);
+            if (mainMenuPanel != null) mainMenuPanel.SetActive(targetPanel == mainMenuPanel);
+            if (difficultySelectPanel != null) difficultySelectPanel.SetActive(targetPanel == difficultySelectPanel);
+            if (rulesPanel != null) rulesPanel.SetActive(targetPanel == rulesPanel);
+            if (savesPanel != null) savesPanel.SetActive(targetPanel == savesPanel);
+            if (introRegistrationPanel != null) introRegistrationPanel.SetActive(targetPanel == introRegistrationPanel);
+            if (pauseMenuPanel != null) pauseMenuPanel.SetActive(targetPanel == pauseMenuPanel);
+            if (victoryPanel != null) victoryPanel.SetActive(targetPanel == victoryPanel);
+            if (defeatPanel != null) defeatPanel.SetActive(targetPanel == defeatPanel);
         }
 
-        private void HideAllPanels() => SetActivePanel(null);
+        private void HideAllPanels()
+        {
+            SetActivePanel(null);
+            if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
+        }
 
         private void StopActiveIntroRoutine()
         {
-            if (_activeIntroRoutine is not null)
+            if (_activeIntroRoutine != null)
             {
                 StopCoroutine(_activeIntroRoutine);
                 _activeIntroRoutine = null;
@@ -248,4 +427,3 @@ namespace Chubiki.UnityBridge
     }
 }
 #endif
-

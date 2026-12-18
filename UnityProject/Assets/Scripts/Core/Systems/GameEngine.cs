@@ -14,6 +14,7 @@ namespace Chubiki.Systems
     public class GameEngine
     {
         private readonly Stopwatch _sessionTimer = new();
+        private readonly Random _rng = new();
 
         public Player Player { get; private set; }
         public DifficultySettings Difficulty { get; private set; }
@@ -68,6 +69,22 @@ namespace Chubiki.Systems
             IsSessionActive = false;
         }
 
+        public void PauseTimer()
+        {
+            if (IsSessionActive && _sessionTimer.IsRunning)
+            {
+                _sessionTimer.Stop();
+            }
+        }
+
+        public void ResumeTimer()
+        {
+            if (IsSessionActive && !_sessionTimer.IsRunning)
+            {
+                _sessionTimer.Start();
+            }
+        }
+
         public CharacterRole? GetChubikByName(string name) =>
             Chubiks.FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
@@ -92,10 +109,56 @@ namespace Chubiki.Systems
 
         public string? GetDefeatReason() =>
             Player.Mood <= MoodSystem.MinMood
-                ? "Настроение упало до нуля — Чубики разбежались ещё дальше!"
+                ? "Ты обидел всех Чубиков, они больше не вернутся."
                 : IsTimeExpired
                     ? $"Время вышло (лимит {Difficulty.TimeLimitSeconds} сек. на сложности {Difficulty.DisplayName})!"
                     : null;
+
+        /// <summary>
+        /// Resolves a dialogue choice applying difficulty psychology rules:
+        /// - Easy: 50/50 a negative choice is forgiven without penalty or challenge.
+        /// - Medium: negative choices always produce negative results.
+        /// - Hard: positive choices have a 50% chance to backfire into an extended persuasion node.
+        /// </summary>
+        public (DialogueNode? NextNode, DialogueChoice Choice, int ActualMoodDelta, bool TriggerChallenge, string? PsychologyNote) ResolveDialogueChoice(int choiceIndex)
+        {
+            DialogueNode? current = DialogueManager.CurrentNode;
+            if (current is null)
+            {
+                throw new ChubikiGameException("Нельзя выбрать реплику: активный узел диалога отсутствует.");
+            }
+
+            if (choiceIndex < 0 || choiceIndex >= current.Choices.Count)
+            {
+                throw new ChubikiGameException($"Некорректный индекс выбора ({choiceIndex}) в узле «{current.Id}».");
+            }
+
+            DialogueChoice choice = current.Choices[choiceIndex];
+            bool isNegative = choice.IsNegative || choice.MoodDelta < 0;
+
+            if (Difficulty.NegativeChoiceGraceChance > 0 &&
+                isNegative &&
+                _rng.NextDouble() < Difficulty.NegativeChoiceGraceChance)
+            {
+                DialogueNode? next = DialogueManager.AdvanceToNode(choice.GracefulNextNodeId ?? choice.NextNodeId);
+                return (next, choice, 0, false, "Чубик смягчился и согласился без споров!");
+            }
+
+            if (Difficulty.PositiveChoiceBackfireChance > 0 &&
+                !isNegative &&
+                !string.IsNullOrWhiteSpace(choice.PersuadeNextNodeId) &&
+                _rng.NextDouble() < Difficulty.PositiveChoiceBackfireChance)
+            {
+                int backfireDelta = ApplyMoodChange(choice.PersuadeMoodDelta);
+                DialogueNode? next = DialogueManager.AdvanceToNode(choice.PersuadeNextNodeId);
+                return (next, choice, backfireDelta, false, "Чубик засомневался — настроение упало, придётся его уговаривать!");
+            }
+
+            int actualDelta = choice.MoodDelta != 0 ? ApplyMoodChange(choice.MoodDelta) : 0;
+            bool triggerChallenge = !string.IsNullOrWhiteSpace(choice.TriggerChallengeId);
+            DialogueNode? standardNext = DialogueManager.AdvanceToNode(choice.NextNodeId);
+            return (standardNext, choice, actualDelta, triggerChallenge, null);
+        }
 
         public List<CharacterRole> GetRemainingChubiks() =>
             Chubiks.Where(c => !c.IsFound).ToList();

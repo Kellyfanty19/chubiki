@@ -4,43 +4,52 @@
   "nodes": [
     {
       "id": "dap_start",
-      "speaker": "Narrator",
-      "text": "Чуть подальше от места Блима раскинулась яркая цветочная поляна. Там, в радостном настроении, сидит оранжевый Дап — сердечко компании.",
-      "hint": "Дап обожает приключения и всегда на позитиве!",
-      "moodDelta": 5,
-      "nextNodeId": "dap_talk",
-      "choices": []
-    },
-    {
-      "id": "dap_talk",
       "speaker": "Dap",
-      "text": "Привет! Мне было так интересно, что там дальше за цветами! Тут так красиво!",
-      "hint": "Попроси Дапа вернуться — друзья уже заждались его.",
-      "moodDelta": 0,
+      "text": "Мне было интересно что там",
+      "hint": "Дап в радостном настроении на цветочной поляне — позови его к друзьям.",
+      "moodDelta": 5,
       "choices": [
         {
-          "text": "Пойдём к друзьям, Дап! Все уже заждались тебя у регистрации.",
-          "nextNodeId": "dap_jump",
+          "text": "Вернись к друзьям, все уже заждались тебя",
+          "nextNodeId": null,
+          "persuadeNextNodeId": "dap_persuade",
+          "persuadeMoodDelta": -12,
+          "isNegative": false,
           "moodDelta": 8,
           "triggerChallengeId": "DapHills"
         },
         {
-          "text": "Поляна супер, но без тебя сайт не соберётся воедино!",
-          "nextNodeId": "dap_jump",
-          "moodDelta": 10,
+          "text": "Некогда сидеть в цветах, уходи обратно",
+          "nextNodeId": "dap_persuade",
+          "gracefulNextNodeId": null,
+          "isNegative": true,
+          "moodDelta": -15,
           "triggerChallengeId": "DapHills"
         }
       ]
     },
     {
-      "id": "dap_jump",
+      "id": "dap_persuade",
       "speaker": "Dap",
-      "text": "Ура! Вместе мы справимся! Смотри, все уже на месте — пора возвращаться!",
-      "hint": "Дап радостно перекатывается обратно к друзьям!",
-      "moodDelta": 10,
-      "nextNodeId": null,
-      "choices": []
+      "text": "Но тут так много цветов... а вдруг друзья на меня злятся?",
+      "hint": "Подбодри Дапа — он очень переживает за друзей.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Никто не злится, без тебя никак! Пойдём вместе.",
+          "nextNodeId": null,
+          "isNegative": false,
+          "moodDelta": 8,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Просто пойдём уже.",
+          "nextNodeId": null,
+          "isNegative": true,
+          "moodDelta": -15,
+          "triggerChallengeId": null
+        }
+      ]
     }
   ]
 }
-

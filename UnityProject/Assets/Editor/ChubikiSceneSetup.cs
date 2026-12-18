@@ -1,0 +1,1730 @@
+#if UNITY_EDITOR
+using System.IO;
+using Chubiki.UnityBridge;
+using Fungus;
+using TMPro;
+using UnityEditor;
+using UnityEditor.Events;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace Chubiki.UnityEditorTools
+{
+    /// <summary>
+    /// One-click scene setup tool: Tools -> Chubiki Setup -> Auto-Wire Menu, Intro & HUD.
+    /// Safely creates any missing UI buttons/panels and binds all SerializeField references on
+    /// StoryController, MainMenuController2D, HudController2D, and Player without overwriting your art/layout.
+    /// </summary>
+    public static class ChubikiSceneSetup
+    {
+        [MenuItem("Tools/Chubiki Setup/Auto-Wire Menu, Intro & HUD")]
+        public static void AutoWireScene()
+        {
+            GameObject? canvasGo = GameObject.Find("Canvas");
+            GameObject? gmGo = GameObject.Find("GameManager");
+            GameObject? playerGo = GameObject.Find("Player");
+            GameObject? flowchartGo = GameObject.Find("Flowchart");
+
+            if (canvasGo is null || gmGo is null || playerGo is null)
+            {
+                Debug.LogError("[ChubikiSetup] Не найдены обязательные объекты Canvas, GameManager или Player!");
+                return;
+            }
+
+            // 1. Player: ensure BoxCollider2D + 2D Rigidbody settings
+            if (playerGo.GetComponent<Collider2D>() is null)
+            {
+                Undo.AddComponent<BoxCollider2D>(playerGo);
+            }
+
+            var rb = playerGo.GetComponent<Rigidbody2D>();
+            if (rb is not null)
+            {
+                Undo.RecordObject(rb, "Setup Player Rigidbody2D");
+                rb.gravityScale = 0f;
+                rb.freezeRotation = true;
+            }
+
+            // 2. Ensure TimerText in TopRightPanel
+            Transform? topLeft = canvasGo.transform.Find("TopLeftPanel");
+            Transform? topRight = canvasGo.transform.Find("TopRightPanel");
+            TMP_Text? timerText = topRight?.Find("TimerText")?.GetComponent<TMP_Text>();
+            if (topRight is not null && timerText is null)
+            {
+                timerText = CreateTmpText("TimerText", topRight, "0с", 22, new Vector2(0, -70), new Vector2(200, 36));
+            }
+
+            // 3. Wire HudController2D on Canvas
+            var hud = canvasGo.GetComponent<HudController2D>() ?? Undo.AddComponent<HudController2D>(canvasGo);
+            var hudSo = new SerializedObject(hud);
+            SetObjRef(hudSo, "moodSlider", topRight?.Find("MoodSlider")?.GetComponent<Slider>());
+            SetObjRef(hudSo, "moodLabelText", topRight?.Find("MoodLabelText")?.GetComponent<TMP_Text>());
+            SetObjRef(hudSo, "timerText", timerText);
+            SetObjRef(hudSo, "hintText", topLeft?.Find("HintText")?.GetComponent<TMP_Text>());
+            SetObjRef(hudSo, "progressText", topLeft?.Find("ProgressText")?.GetComponent<TMP_Text>());
+            SetObjRef(hudSo, "topLeftPanel", topLeft?.gameObject);
+            SetObjRef(hudSo, "topRightPanel", topRight?.gameObject);
+            hudSo.ApplyModifiedProperties();
+
+            // 4. MainMenuController2D on Canvas
+            var menuCtrl = canvasGo.GetComponent<MainMenuController2D>() ?? Undo.AddComponent<MainMenuController2D>(canvasGo);
+            var storyCtrl = gmGo.GetComponent<StoryController>() ?? Undo.AddComponent<StoryController>(gmGo);
+
+            Transform? mainMenuPanel = canvasGo.transform.Find("MainMenu");
+            Transform? introPanel = canvasGo.transform.Find("IntroRegistrationPanel");
+
+            // 5. Create 4 buttons inside MainMenu if missing
+            if (mainMenuPanel is not null)
+            {
+                Button playBtn = EnsureButton("Btn_Play", mainMenuPanel, "Play", new Vector2(0, 90));
+                Button rulesBtn = EnsureButton("Btn_Rules", mainMenuPanel, "Rules", new Vector2(0, 20));
+                Button savesBtn = EnsureButton("Btn_Saves", mainMenuPanel, "Saves", new Vector2(0, -50));
+                Button exitBtn = EnsureButton("Btn_Exit", mainMenuPanel, "Exit", new Vector2(0, -120));
+
+                BindButton(playBtn, menuCtrl.OnPlayClicked);
+                BindButton(rulesBtn, menuCtrl.OnRulesClicked);
+                BindButton(savesBtn, menuCtrl.OnSavesClicked);
+                BindButton(exitBtn, menuCtrl.OnExitClicked);
+            }
+
+            // 6. Create RulesPanel & SavesPanel if missing
+            GameObject rulesPanel = EnsureOverlayPanel("RulesPanel", canvasGo.transform, "ПРАВИЛА ИГРЫ «ЧУБИКИ»\n\nСобери всех 4 Чубиков (Плоб, Блим, Нано, Дап) в белом пространстве.\nУправление: WASD / стрелки.\nСледи за Настроением справа сверху!");
+            Button rulesBack = EnsureButton("Btn_Back", rulesPanel.transform, "Назад", new Vector2(0, -160));
+            BindButton(rulesBack, menuCtrl.OnBackToMainMenuClicked);
+
+            GameObject savesPanel = EnsureOverlayPanel("SavesPanel", canvasGo.transform, "ТАБЛИЦА РЕКОРДОВ (ТОП-5)");
+            TMP_Text savesList = savesPanel.transform.Find("SavesListText")?.GetComponent<TMP_Text>()
+                ?? CreateTmpText("SavesListText", savesPanel.transform, "Пока нет рекордов.", 24, new Vector2(0, 0), new Vector2(650, 260));
+            Button savesBack = EnsureButton("Btn_Back", savesPanel.transform, "Назад", new Vector2(0, -160));
+            BindButton(savesBack, menuCtrl.OnBackToMainMenuClicked);
+
+            // 7. Ensure PasswordDisplayText & LoginErrorText on IntroRegistrationPanel
+            TMP_Text? passwordText = null;
+            TMP_Text? errorText = null;
+            TMP_InputField? loginInput = null;
+            TMP_Text? heroLineText = null;
+
+            if (introPanel is not null)
+            {
+                loginInput = introPanel.Find("InputField (TMP)")?.GetComponent<TMP_InputField>();
+                heroLineText = introPanel.Find("Text (TMP)")?.GetComponent<TMP_Text>();
+                passwordText = introPanel.Find("PasswordDisplayText")?.GetComponent<TMP_Text>()
+                    ?? CreateTmpText("PasswordDisplayText", introPanel, "", 28, new Vector2(0, -110), new Vector2(360, 44));
+                errorText = introPanel.Find("LoginErrorText")?.GetComponent<TMP_Text>()
+                    ?? CreateTmpText("LoginErrorText", introPanel, "", 20, new Vector2(0, -155), new Vector2(460, 36));
+                errorText.color = new Color(0.85f, 0.15f, 0.15f, 1f);
+            }
+
+            // 8. Wire MainMenuController2D fields
+            var menuSo = new SerializedObject(menuCtrl);
+            SetObjRef(menuSo, "storyController", storyCtrl);
+            SetObjRef(menuSo, "mainMenuPanel", mainMenuPanel?.gameObject);
+            SetObjRef(menuSo, "rulesPanel", rulesPanel);
+            SetObjRef(menuSo, "savesPanel", savesPanel);
+            SetObjRef(menuSo, "introRegistrationPanel", introPanel?.gameObject);
+            SetObjRef(menuSo, "plob", introPanel?.Find("Plob")?.GetComponent<RectTransform>());
+            SetObjRef(menuSo, "blim", introPanel?.Find("Blim")?.GetComponent<RectTransform>());
+            SetObjRef(menuSo, "nano", introPanel?.Find("Nano")?.GetComponent<RectTransform>());
+            SetObjRef(menuSo, "dap", introPanel?.Find("Pan")?.GetComponent<RectTransform>() ?? introPanel?.Find("Dap")?.GetComponent<RectTransform>());
+            SetObjRef(menuSo, "heroLineText", heroLineText);
+            SetObjRef(menuSo, "savesListText", savesList);
+            SetObjRef(menuSo, "loginInput", loginInput);
+            SetObjRef(menuSo, "passwordDisplayText", passwordText);
+            SetObjRef(menuSo, "loginErrorText", errorText);
+            menuSo.ApplyModifiedProperties();
+
+            // 9. Wire StoryController fields
+            var storySo = new SerializedObject(storyCtrl);
+            SetObjRef(storySo, "flowchart", flowchartGo?.GetComponent<Flowchart>());
+            SetObjRef(storySo, "hud", hud);
+            SetObjRef(storySo, "mainMenu", menuCtrl);
+            SetObjRef(storySo, "playerMovement", playerGo.GetComponent<PlayerMovement2D>());
+            storySo.ApplyModifiedProperties();
+
+            rulesPanel.SetActive(false);
+            savesPanel.SetActive(false);
+            if (introPanel is not null) introPanel.gameObject.SetActive(false);
+            if (mainMenuPanel is not null) mainMenuPanel.gameObject.SetActive(true);
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log("[ChubikiSetup] Сцена успешно настроена и сохранена! Можно нажимать Play и тестировать MainMenu -> Intro -> Enter -> WASD.");
+        }
+
+        [MenuItem("Tools/Chubiki Setup/Setup Dialogue Box, Camera Follow & Minimap")]
+        public static void SetupDialogueCameraAndMinimap()
+        {
+            GameObject? canvasGo = GameObject.Find("Canvas");
+            GameObject? playerGo = GameObject.Find("Player");
+            GameObject? cameraGo = GameObject.Find("Main Camera");
+
+            if (canvasGo == null || playerGo == null || cameraGo == null)
+            {
+                Debug.LogError("[ChubikiSetup] Не найдены Canvas, Player или Main Camera!");
+                return;
+            }
+
+            // 1. Configure Kenney Fantasy UI Border sprite with 9-slice border
+            const string kenneyBorderPath = "Assets/Art/UI/KenneyBorders/Border/panel-border-000.png";
+            Sprite? borderSprite = EnsureSlicedSprite(kenneyBorderPath, new Vector4(16, 16, 16, 16));
+
+            // 2. Create fixed bottom DialogueBoxPanel on Canvas (always at the bottom, never over RegCardImage!)
+            Transform? existingBox = canvasGo.transform.Find("DialogueBoxPanel");
+            GameObject dialogueBoxGo;
+            if (existingBox != null)
+            {
+                dialogueBoxGo = existingBox.gameObject;
+            }
+            else
+            {
+                dialogueBoxGo = new GameObject("DialogueBoxPanel", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                Undo.RegisterCreatedObjectUndo(dialogueBoxGo, "Create DialogueBoxPanel");
+                dialogueBoxGo.transform.SetParent(canvasGo.transform, worldPositionStays: false);
+            }
+
+            var boxRt = dialogueBoxGo.GetComponent<RectTransform>();
+            boxRt.anchorMin = new Vector2(0.08f, 0.03f);
+            boxRt.anchorMax = new Vector2(0.92f, 0.24f);
+            boxRt.offsetMin = Vector2.zero;
+            boxRt.offsetMax = Vector2.zero;
+
+            var boxImg = dialogueBoxGo.GetComponent<Image>();
+            boxImg.color = new Color(1f, 1f, 1f, 0.96f);
+            if (borderSprite != null)
+            {
+                boxImg.sprite = borderSprite;
+                boxImg.type = Image.Type.Sliced;
+            }
+
+            TMP_Text dialogueText = dialogueBoxGo.transform.Find("DialogueText")?.GetComponent<TMP_Text>()
+                ?? CreateTmpText("DialogueText", dialogueBoxGo.transform, "", 28, Vector2.zero, Vector2.zero);
+            var dtRt = dialogueText.GetComponent<RectTransform>();
+            dtRt.anchorMin = new Vector2(0.04f, 0.12f);
+            dtRt.anchorMax = new Vector2(0.96f, 0.88f);
+            dtRt.offsetMin = Vector2.zero;
+            dtRt.offsetMax = Vector2.zero;
+            dialogueText.alignment = TextAlignmentOptions.MidlineLeft;
+            dialogueText.color = Color.black;
+
+            // Hide old centered Text (TMP) inside IntroRegistrationPanel so it doesn't overlap RegCardImage
+            Transform? oldIntroText = canvasGo.transform.Find("IntroRegistrationPanel/Text (TMP)");
+            if (oldIntroText != null)
+            {
+                oldIntroText.gameObject.SetActive(false);
+            }
+
+            // Wire DialogueBoxPanel + DialogueText into MainMenuController2D
+            var menuCtrl = canvasGo.GetComponent<MainMenuController2D>();
+            if (menuCtrl != null)
+            {
+                var menuSo = new SerializedObject(menuCtrl);
+                SetObjRef(menuSo, "dialogueBoxPanel", dialogueBoxGo);
+                SetObjRef(menuSo, "heroLineText", dialogueText);
+                menuSo.ApplyModifiedProperties();
+            }
+
+            dialogueBoxGo.SetActive(false);
+
+            // 3. Attach & wire CameraFollow2D on Main Camera
+            var camFollow = cameraGo.GetComponent<CameraFollow2D>() ?? Undo.AddComponent<CameraFollow2D>(cameraGo);
+            var camSo = new SerializedObject(camFollow);
+            SetObjRef(camSo, "target", playerGo.transform);
+            camSo.ApplyModifiedProperties();
+
+            // 4. Build Top-Left Minimap (3x3 grid of white squares + PlayerDot) inside TopLeftPanel
+            Transform? topLeft = canvasGo.transform.Find("TopLeftPanel");
+            if (topLeft != null)
+            {
+                Transform? existingMap = topLeft.Find("MinimapPanel");
+                GameObject mapGo;
+                if (existingMap != null)
+                {
+                    mapGo = existingMap.gameObject;
+                }
+                else
+                {
+                    mapGo = new GameObject("MinimapPanel", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                    Undo.RegisterCreatedObjectUndo(mapGo, "Create MinimapPanel");
+                    mapGo.transform.SetParent(topLeft, worldPositionStays: false);
+                }
+
+                var mapRt = mapGo.GetComponent<RectTransform>();
+                mapRt.anchorMin = new Vector2(0f, 1f);
+                mapRt.anchorMax = new Vector2(0f, 1f);
+                mapRt.pivot = new Vector2(0f, 1f);
+                mapRt.anchoredPosition = new Vector2(12f, -110f);
+                mapRt.sizeDelta = new Vector2(138f, 138f);
+
+                var mapBg = mapGo.GetComponent<Image>();
+                mapBg.color = new Color(0.18f, 0.20f, 0.24f, 0.85f);
+
+                Transform? gridTr = mapGo.transform.Find("GridCells");
+                GameObject gridGo;
+                if (gridTr != null)
+                {
+                    gridGo = gridTr.gameObject;
+                }
+                else
+                {
+                    gridGo = new GameObject("GridCells", typeof(RectTransform), typeof(GridLayoutGroup));
+                    Undo.RegisterCreatedObjectUndo(gridGo, "Create GridCells");
+                    gridGo.transform.SetParent(mapGo.transform, worldPositionStays: false);
+                }
+
+                var gridRt = gridGo.GetComponent<RectTransform>();
+                gridRt.anchorMin = Vector2.zero;
+                gridRt.anchorMax = Vector2.one;
+                gridRt.offsetMin = new Vector2(6f, 6f);
+                gridRt.offsetMax = new Vector2(-6f, -6f);
+
+                var gridLayout = gridGo.GetComponent<GridLayoutGroup>();
+                gridLayout.cellSize = new Vector2(39f, 39f);
+                gridLayout.spacing = new Vector2(4f, 4f);
+                gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+                gridLayout.constraintCount = 3;
+
+                while (gridGo.transform.childCount < 9)
+                {
+                    var cell = new GameObject($"Cell_{gridGo.transform.childCount}", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                    Undo.RegisterCreatedObjectUndo(cell, "Create Minimap Cell");
+                    cell.transform.SetParent(gridGo.transform, worldPositionStays: false);
+                    cell.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.92f);
+                }
+
+                Transform? dotTr = mapGo.transform.Find("PlayerDot");
+                GameObject dotGo;
+                if (dotTr != null)
+                {
+                    dotGo = dotTr.gameObject;
+                }
+                else
+                {
+                    dotGo = new GameObject("PlayerDot", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                    Undo.RegisterCreatedObjectUndo(dotGo, "Create PlayerDot");
+                    dotGo.transform.SetParent(mapGo.transform, worldPositionStays: false);
+                }
+
+                var dotRt = dotGo.GetComponent<RectTransform>();
+                dotRt.anchorMin = new Vector2(0.5f, 0.5f);
+                dotRt.anchorMax = new Vector2(0.5f, 0.5f);
+                dotRt.sizeDelta = new Vector2(12f, 12f);
+                dotGo.GetComponent<Image>().color = new Color(0.08f, 0.65f, 0.95f, 1f);
+
+                var minimapCtrl = mapGo.GetComponent<MinimapController2D>() ?? Undo.AddComponent<MinimapController2D>(mapGo);
+                var mmSo = new SerializedObject(minimapCtrl);
+                SetObjRef(mmSo, "playerTransform", playerGo.transform);
+                SetObjRef(mmSo, "mapArea", mapRt);
+                SetObjRef(mmSo, "playerDot", dotRt);
+                mmSo.ApplyModifiedProperties();
+            }
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log("[ChubikiSetup] Готово: нижнее DialogueBoxPanel (Kenney Border), CameraFollow2D на Main Camera и мини-карта (3x3 белых квадрата) слева сверху!");
+        }
+
+        [MenuItem("Tools/Chubiki Setup/Apply Full UI, Minimap & 4 NPCs Update")]
+        public static void ApplyFullSceneUpdate()
+        {
+            GameObject? canvasGo = GameObject.Find("Canvas");
+            GameObject? playerGo = GameObject.Find("Player");
+            GameObject? cameraGo = GameObject.Find("Main Camera");
+            GameObject? gmGo = GameObject.Find("GameManager");
+
+            if (canvasGo == null || playerGo == null || cameraGo == null || gmGo == null)
+            {
+                Debug.LogError("[ChubikiSetup] Не найдены Canvas, Player, Main Camera или GameManager!");
+                return;
+            }
+
+            var storyCtrl = gmGo.GetComponent<StoryController>();
+
+            // 1. CanvasScaler (Scale With Screen Size 1920x1080)
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            if (scaler != null)
+            {
+                Undo.RecordObject(scaler, "Configure CanvasScaler");
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+                scaler.matchWidthOrHeight = 0.5f;
+            }
+
+            // 2. Smooth Player Rigidbody2D + CameraFollow2D
+            var rb = playerGo.GetComponent<Rigidbody2D>();
+            if (rb != null)
+            {
+                Undo.RecordObject(rb, "Smooth Player Rigidbody2D");
+                rb.gravityScale = 0f;
+                rb.freezeRotation = true;
+                rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+                rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+            }
+
+            var camFollow = cameraGo.GetComponent<CameraFollow2D>() ?? Undo.AddComponent<CameraFollow2D>(cameraGo);
+            var camSo = new SerializedObject(camFollow);
+            SetObjRef(camSo, "target", playerGo.transform);
+            camSo.ApplyModifiedProperties();
+
+            // 3. Redistribute UI assets:
+            //    - Large Double Kenney Panel for DialogueBoxPanel
+            //    - Previous DialogueBox sprite (panel-border-000.png) as MinimapPanel frame!
+            Sprite? largeDialogueSprite = EnsureSlicedSprite(
+                "Assets/Art/UI/KenneyBorders/Double/Border/panel-border-015.png",
+                new Vector4(32, 32, 32, 32))
+                ?? EnsureSlicedSprite(
+                "Assets/Art/UI/KenneyBorders/Double/Panel/panel-000.png",
+                new Vector4(32, 32, 32, 32));
+
+            Sprite? minimapFrameSprite = EnsureSlicedSprite(
+                "Assets/Art/UI/KenneyBorders/Border/panel-border-000.png",
+                new Vector4(16, 16, 16, 16));
+
+            // 4. Big bottom DialogueBoxPanel (with speaker, body, hint, and 2 choice buttons)
+            Transform? boxTr = canvasGo.transform.Find("DialogueBoxPanel");
+            GameObject boxGo = boxTr != null
+                ? boxTr.gameObject
+                : new GameObject("DialogueBoxPanel", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            if (boxTr == null)
+            {
+                Undo.RegisterCreatedObjectUndo(boxGo, "Create DialogueBoxPanel");
+                boxGo.transform.SetParent(canvasGo.transform, worldPositionStays: false);
+            }
+
+            var boxRt = boxGo.GetComponent<RectTransform>();
+            boxRt.anchorMin = new Vector2(0.06f, 0.03f);
+            boxRt.anchorMax = new Vector2(0.94f, 0.29f);
+            boxRt.offsetMin = Vector2.zero;
+            boxRt.offsetMax = Vector2.zero;
+
+            var boxImg = boxGo.GetComponent<Image>();
+            boxImg.color = new Color(0.98f, 0.98f, 1f, 0.97f);
+            if (largeDialogueSprite != null)
+            {
+                boxImg.sprite = largeDialogueSprite;
+                boxImg.type = Image.Type.Sliced;
+                boxImg.pixelsPerUnitMultiplier = 0.65f;
+            }
+
+            TMP_Text speakerText = boxGo.transform.Find("SpeakerNameText")?.GetComponent<TMP_Text>()
+                ?? CreateTmpText("SpeakerNameText", boxGo.transform, "", 30, Vector2.zero, Vector2.zero);
+            SetAnchoredRect(speakerText.GetComponent<RectTransform>(), new Vector2(0.04f, 0.74f), new Vector2(0.55f, 0.94f));
+            speakerText.alignment = TextAlignmentOptions.MidlineLeft;
+            speakerText.fontStyle = FontStyles.Bold;
+            speakerText.color = new Color(0.10f, 0.22f, 0.45f, 1f);
+
+            TMP_Text bodyText = boxGo.transform.Find("DialogueText")?.GetComponent<TMP_Text>()
+                ?? CreateTmpText("DialogueText", boxGo.transform, "", 28, Vector2.zero, Vector2.zero);
+            SetAnchoredRect(bodyText.GetComponent<RectTransform>(), new Vector2(0.04f, 0.24f), new Vector2(0.96f, 0.74f));
+            bodyText.alignment = TextAlignmentOptions.TopLeft;
+            bodyText.color = Color.black;
+
+            TMP_Text nextHint = boxGo.transform.Find("DialogueNextHintText")?.GetComponent<TMP_Text>()
+                ?? CreateTmpText("DialogueNextHintText", boxGo.transform, "[E / Пробел] Далее", 20, Vector2.zero, Vector2.zero);
+            SetAnchoredRect(nextHint.GetComponent<RectTransform>(), new Vector2(0.60f, 0.05f), new Vector2(0.96f, 0.22f));
+            nextHint.alignment = TextAlignmentOptions.MidlineRight;
+            nextHint.color = new Color(0.35f, 0.38f, 0.45f, 1f);
+
+            Button choice0 = EnsureButton("ChoiceBtn_0", boxGo.transform, "Вариант 1", new Vector2(-210, -78));
+            Button choice1 = EnsureButton("ChoiceBtn_1", boxGo.transform, "Вариант 2", new Vector2(210, -78));
+            choice0.GetComponent<RectTransform>().sizeDelta = new Vector2(390, 44);
+            choice1.GetComponent<RectTransform>().sizeDelta = new Vector2(390, 44);
+            choice0.gameObject.SetActive(false);
+            choice1.gameObject.SetActive(false);
+
+            if (storyCtrl != null)
+            {
+                var storySo = new SerializedObject(storyCtrl);
+                SetObjRef(storySo, "dialogueBoxPanel", boxGo);
+                SetObjRef(storySo, "dialogueSpeakerText", speakerText);
+                SetObjRef(storySo, "dialogueBodyText", bodyText);
+                SetObjRef(storySo, "dialogueNextHintText", nextHint);
+                SetObjRef(storySo, "choiceButton0", choice0);
+                SetObjRef(storySo, "choiceButton0Text", choice0.GetComponentInChildren<TMP_Text>());
+                SetObjRef(storySo, "choiceButton1", choice1);
+                SetObjRef(storySo, "choiceButton1Text", choice1.GetComponentInChildren<TMP_Text>());
+                storySo.ApplyModifiedProperties();
+            }
+
+            boxGo.SetActive(false);
+
+            // 5. Shift auto-password (PasswordDisplayText) slightly to the RIGHT relative to Login input
+            Transform? introPanel = canvasGo.transform.Find("IntroRegistrationPanel");
+            if (introPanel != null)
+            {
+                RectTransform? loginRt = introPanel.Find("InputField (TMP)")?.GetComponent<RectTransform>();
+                RectTransform? passRt = introPanel.Find("PasswordDisplayText")?.GetComponent<RectTransform>();
+                if (passRt != null)
+                {
+                    Undo.RecordObject(passRt, "Shift PasswordDisplayText Right");
+                    float targetX = loginRt != null ? loginRt.anchoredPosition.x + 85f : 85f;
+                    float targetY = loginRt != null ? loginRt.anchoredPosition.y - 68f : -110f;
+                    passRt.anchoredPosition = new Vector2(targetX, targetY);
+                    var passTmp = passRt.GetComponent<TMP_Text>();
+                    if (passTmp != null)
+                    {
+                        passTmp.alignment = TextAlignmentOptions.MidlineLeft;
+                    }
+                }
+            }
+
+            // 6. Place 4 Chubik NPCs at exact requested positions + RegistrationSpots
+            GameObject regRoot = GameObject.Find("RegistrationSpots") ?? new GameObject("RegistrationSpots");
+            GameObject npcRoot = GameObject.Find("ChubiksWorld") ?? new GameObject("ChubiksWorld");
+
+            // Blue = bottom-left, Yellow = top, Orange = right, Pink = top-right (between yellow and orange)
+            Transform plobNpc = EnsureWorldNpc(npcRoot.transform, regRoot.transform, storyCtrl,
+                objName: "Plob_NPC", chubikId: "Plob", displayName: "Плоб",
+                questTitle: "Найти бабочку для Плоба",
+                worldPos: new Vector3(-15f, -12f, 0f), regPos: new Vector3(-2.5f, 1.5f, 0f),
+                spritePath: "Assets/Art/Sprites/PlobMain.png", fallbackColor: new Color(0.2f, 0.45f, 0.95f));
+
+            Transform nanoNpc = EnsureWorldNpc(npcRoot.transform, regRoot.transform, storyCtrl,
+                objName: "Nano_NPC", chubikId: "Nano", displayName: "Нано",
+                questTitle: "Проводить Нано к компании",
+                worldPos: new Vector3(0f, 15f, 0f), regPos: new Vector3(0.8f, 1.5f, 0f),
+                spritePath: "Assets/Art/Sprites/NanoMain.png", fallbackColor: new Color(0.98f, 0.85f, 0.15f));
+
+            Transform dapNpc = EnsureWorldNpc(npcRoot.transform, regRoot.transform, storyCtrl,
+                objName: "Dap_NPC", chubikId: "Dap", displayName: "Дап",
+                questTitle: "Пройти холмы вместе с Дапом",
+                worldPos: new Vector3(15f, 0f, 0f), regPos: new Vector3(2.5f, 1.5f, 0f),
+                spritePath: "Assets/Art/Sprites/PanMain.png", fallbackColor: new Color(1f, 0.55f, 0.12f));
+
+            Transform blimNpc = EnsureWorldNpc(npcRoot.transform, regRoot.transform, storyCtrl,
+                objName: "Blim_NPC", chubikId: "Blim", displayName: "Блим",
+                questTitle: "Уделить внимание Блиму сквозь хмурю",
+                worldPos: new Vector3(12f, 12f, 0f), regPos: new Vector3(-0.8f, 1.5f, 0f),
+                spritePath: "Assets/Art/Sprites/BlimMain.png", fallbackColor: new Color(0.95f, 0.35f, 0.68f));
+
+            // 7. Rebuild MinimapPanel as ONE single unified square with previous dialogue border + 4 colored NPC dots
+            Transform? topLeft = canvasGo.transform.Find("TopLeftPanel");
+            if (topLeft != null)
+            {
+                Transform? mapTr = topLeft.Find("MinimapPanel");
+                GameObject mapGo = mapTr != null
+                    ? mapTr.gameObject
+                    : new GameObject("MinimapPanel", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                if (mapTr == null)
+                {
+                    Undo.RegisterCreatedObjectUndo(mapGo, "Create MinimapPanel");
+                    mapGo.transform.SetParent(topLeft, worldPositionStays: false);
+                }
+
+                // Remove old 3x3 GridCells tile grid!
+                Transform? oldGrid = mapGo.transform.Find("GridCells");
+                if (oldGrid != null)
+                {
+                    Undo.DestroyObjectImmediate(oldGrid.gameObject);
+                }
+
+                var mapRt = mapGo.GetComponent<RectTransform>();
+                mapRt.anchorMin = new Vector2(0f, 1f);
+                mapRt.anchorMax = new Vector2(0f, 1f);
+                mapRt.pivot = new Vector2(0f, 1f);
+                mapRt.anchoredPosition = new Vector2(14f, -110f);
+                mapRt.sizeDelta = new Vector2(160f, 160f);
+
+                var mapImg = mapGo.GetComponent<Image>();
+                mapImg.color = new Color(1f, 1f, 1f, 0.96f);
+                if (minimapFrameSprite != null)
+                {
+                    mapImg.sprite = minimapFrameSprite;
+                    mapImg.type = Image.Type.Sliced;
+                }
+
+                RectTransform playerDot = EnsureMinimapDot(mapGo.transform, "PlayerDot", new Color(0.05f, 0.15f, 0.25f, 1f), 12f);
+                RectTransform plobDot = EnsureMinimapDot(mapGo.transform, "PlobDot", new Color(0.18f, 0.45f, 0.98f, 1f), 10f);
+                RectTransform nanoDot = EnsureMinimapDot(mapGo.transform, "NanoDot", new Color(0.98f, 0.82f, 0.10f, 1f), 10f);
+                RectTransform dapDot = EnsureMinimapDot(mapGo.transform, "DapDot", new Color(1f, 0.52f, 0.10f, 1f), 10f);
+                RectTransform blimDot = EnsureMinimapDot(mapGo.transform, "BlimDot", new Color(0.95f, 0.35f, 0.68f, 1f), 10f);
+
+                // Keep PlayerDot rendered on top of NPC dots
+                playerDot.SetAsLastSibling();
+
+                var minimapCtrl = mapGo.GetComponent<MinimapController2D>() ?? Undo.AddComponent<MinimapController2D>(mapGo);
+                var mmSo = new SerializedObject(minimapCtrl);
+                SetObjRef(mmSo, "playerTransform", playerGo.transform);
+                SetObjRef(mmSo, "mapArea", mapRt);
+                SetObjRef(mmSo, "playerDot", playerDot);
+                SetObjRef(mmSo, "plobWorld", plobNpc);
+                SetObjRef(mmSo, "nanoWorld", nanoNpc);
+                SetObjRef(mmSo, "dapWorld", dapNpc);
+                SetObjRef(mmSo, "blimWorld", blimNpc);
+                SetObjRef(mmSo, "plobDot", plobDot);
+                SetObjRef(mmSo, "nanoDot", nanoDot);
+                SetObjRef(mmSo, "dapDot", dapDot);
+                SetObjRef(mmSo, "blimDot", blimDot);
+                mmSo.ApplyModifiedProperties();
+            }
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log("[ChubikiSetup] Полное обновление применено: большое диалоговое окно (Double Border), единый квадрат мини-карты с 4 цветными маркерами NPC, авто-пароль сдвинут правее, плавный Player/Camera и 4 NPC с квестами!");
+        }
+
+        [MenuItem("Tools/Chubiki Setup/Polish NPCs, Solid Colliders, Pink HUD & TopLeft Minimap")]
+        public static void PolishScenePass()
+        {
+            GameObject? canvasGo = GameObject.Find("Canvas");
+            GameObject? playerGo = GameObject.Find("Player");
+            GameObject? gmGo = GameObject.Find("GameManager");
+
+            if (canvasGo == null || playerGo == null || gmGo == null)
+            {
+                Debug.LogError("[ChubikiSetup] Не найдены Canvas, Player или GameManager!");
+                return;
+            }
+
+            // 1. Ensure Player has a solid BoxCollider2D so physical collisions & triggers work 100%
+            var playerCol = playerGo.GetComponent<BoxCollider2D>();
+            if (playerCol == null) playerCol = Undo.AddComponent<BoxCollider2D>(playerGo);
+            playerCol.isTrigger = false;
+
+            var playerRb = playerGo.GetComponent<Rigidbody2D>();
+            if (playerRb != null)
+            {
+                playerRb.bodyType = RigidbodyType2D.Dynamic;
+                playerRb.gravityScale = 0f;
+                playerRb.freezeRotation = true;
+                playerRb.interpolation = RigidbodyInterpolation2D.Interpolate;
+            }
+
+            // 2. Resize 4 NPCs to match Player (~0.115-0.135), move Orange closer to right edge,
+            //    and give each NPC a SOLID BoxCollider2D (isTrigger=false) + Kinematic Rigidbody2D + Trigger CircleCollider2D
+            GameObject? npcRoot = GameObject.Find("ChubiksWorld");
+            if (npcRoot != null)
+            {
+                ConfigureSolidNpc(npcRoot.transform.Find("Plob_NPC"), playerGo.transform, scale: 0.135f, newPos: null);
+                ConfigureSolidNpc(npcRoot.transform.Find("Nano_NPC"), playerGo.transform, scale: 0.115f, newPos: null);
+                ConfigureSolidNpc(npcRoot.transform.Find("Dap_NPC"),  playerGo.transform, scale: 0.115f, newPos: new Vector3(20.5f, 0f, 0f));
+                ConfigureSolidNpc(npcRoot.transform.Find("Blim_NPC"), playerGo.transform, scale: 0.115f, newPos: null);
+            }
+
+            // 3. Pink color for HUD hints & counters matching the background aesthetic
+            Color hudPink = new Color(0.91f, 0.36f, 0.62f, 1f);
+            SetTmpColor(canvasGo.transform.Find("TopLeftPanel/HintText"), hudPink);
+            SetTmpColor(canvasGo.transform.Find("TopLeftPanel/ProgressText"), hudPink);
+            SetTmpColor(canvasGo.transform.Find("TopRightPanel/MoodLabelText"), hudPink);
+            SetTmpColor(canvasGo.transform.Find("TopRightPanel/TimerText"), hudPink);
+
+            // 4. Move MinimapPanel to the exact Top-Left corner of Canvas so it NEVER overlaps HintText / ProgressText
+            Transform? topLeft = canvasGo.transform.Find("TopLeftPanel");
+            Transform? mapTr = canvasGo.transform.Find("MinimapPanel") ?? topLeft?.Find("MinimapPanel");
+            if (mapTr != null)
+            {
+                mapTr.SetParent(canvasGo.transform, worldPositionStays: false);
+                var mapRt = mapTr.GetComponent<RectTransform>();
+                mapRt.anchorMin = new Vector2(0f, 1f);
+                mapRt.anchorMax = new Vector2(0f, 1f);
+                mapRt.pivot = new Vector2(0f, 1f);
+                mapRt.anchoredPosition = new Vector2(20f, -20f);
+                mapRt.sizeDelta = new Vector2(155f, 155f);
+
+                // Place TopLeftPanel (ProgressText + HintText) cleanly to the right of MinimapPanel
+                if (topLeft != null)
+                {
+                    var tlRt = topLeft.GetComponent<RectTransform>();
+                    tlRt.anchorMin = new Vector2(0f, 1f);
+                    tlRt.anchorMax = new Vector2(0f, 1f);
+                    tlRt.pivot = new Vector2(0f, 1f);
+                    tlRt.anchoredPosition = new Vector2(195f, -20f);
+                    tlRt.sizeDelta = new Vector2(460f, 140f);
+                }
+
+                // Bind minimapPanel to HudController2D so it hides during MainMenu / Intro
+                var hud = canvasGo.GetComponent<HudController2D>();
+                if (hud != null)
+                {
+                    var hudSo = new SerializedObject(hud);
+                    SetObjRef(hudSo, "minimapPanel", mapTr.gameObject);
+                    hudSo.ApplyModifiedProperties();
+                }
+            }
+
+            // 5. Shift PasswordDisplayText slightly LOWER (keeping rightward alignment)
+            Transform? introPanel = canvasGo.transform.Find("IntroRegistrationPanel");
+            if (introPanel != null)
+            {
+                RectTransform? loginRt = introPanel.Find("InputField (TMP)")?.GetComponent<RectTransform>();
+                RectTransform? passRt = introPanel.Find("PasswordDisplayText")?.GetComponent<RectTransform>();
+                if (passRt != null)
+                {
+                    Undo.RecordObject(passRt, "Move PasswordDisplayText Lower");
+                    float x = loginRt != null ? loginRt.anchoredPosition.x + 85f : passRt.anchoredPosition.x;
+                    float y = loginRt != null ? loginRt.anchoredPosition.y - 115f : passRt.anchoredPosition.y - 48f;
+                    passRt.anchoredPosition = new Vector2(x, y);
+                }
+            }
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log("[ChubikiSetup] Готово: Player BoxCollider2D + [E] починены, 4 NPC осязаемы и размером с игрока, оранжевый у правого края, розовый HUD-текст, мини-карта в левом верхнем углу и авто-пароль ниже!");
+        }
+
+        private static void ConfigureSolidNpc(Transform? npcTr, Transform playerTransform, float scale, Vector3? newPos)
+        {
+            if (npcTr == null)
+            {
+                return;
+            }
+
+            GameObject go = npcTr.gameObject;
+            Undo.RecordObject(npcTr, $"Polish {go.name}");
+            npcTr.localScale = new Vector3(scale, scale, 1f);
+            if (newPos.HasValue)
+            {
+                npcTr.position = newPos.Value;
+            }
+
+            // Kinematic Rigidbody2D so the NPC is a solid immovable obstacle
+            var rb = go.GetComponent<Rigidbody2D>();
+            if (rb == null) rb = Undo.AddComponent<Rigidbody2D>(go);
+            rb.bodyType = RigidbodyType2D.Kinematic;
+            rb.gravityScale = 0f;
+            rb.freezeRotation = true;
+
+            // 1) Solid body BoxCollider2D (isTrigger = false) -> Player cannot walk through/under NPC!
+            var solidCol = go.GetComponent<BoxCollider2D>();
+            if (solidCol == null) solidCol = Undo.AddComponent<BoxCollider2D>(go);
+            solidCol.isTrigger = false;
+
+            // 2) Outer interaction CircleCollider2D (isTrigger = true) -> "[E] Поговорить"
+            var triggerCol = go.GetComponent<CircleCollider2D>();
+            if (triggerCol == null) triggerCol = Undo.AddComponent<CircleCollider2D>(go);
+            triggerCol.isTrigger = true;
+            triggerCol.radius = 16f; // at scale ~0.12 -> ~1.9 world units interaction radius
+
+            var npc = go.GetComponent<ChubikNPC2D>();
+            if (npc != null)
+            {
+                var so = new SerializedObject(npc);
+                SetObjRef(so, "playerTransform", playerTransform);
+                SetObjRef(so, "solidBodyCollider", solidCol);
+                so.FindProperty("interactDistance").floatValue = 2.6f;
+                so.ApplyModifiedProperties();
+            }
+        }
+
+        private static void SetTmpColor(Transform? tr, Color color)
+        {
+            if (tr == null) return;
+            var tmp = tr.GetComponent<TMP_Text>();
+            if (tmp != null)
+            {
+                Undo.RecordObject(tmp, $"Color {tr.name}");
+                tmp.color = color;
+            }
+        }
+
+        [MenuItem("Tools/Chubiki Setup/Setup Pause & Victory Menus")]
+        public static void SetupPauseAndVictoryMenus()
+        {
+            GameObject? canvasGo = GameObject.Find("Canvas");
+            if (canvasGo == null)
+            {
+                Debug.LogError("[ChubikiSetup] Не найден объект Canvas!");
+                return;
+            }
+
+            var menuCtrl = canvasGo.GetComponent<MainMenuController2D>();
+            if (menuCtrl == null)
+            {
+                Debug.LogError("[ChubikiSetup] На Canvas не найден компонент MainMenuController2D!");
+                return;
+            }
+
+            Color hudPink = new Color(0.91f, 0.36f, 0.62f, 1f);
+
+            // 1. Re-bind SavesPanel/Btn_Back to OnBackClicked so it returns to MainMenu, PauseMenu, or VictoryPanel
+            Transform? savesBackTr = canvasGo.transform.Find("SavesPanel/Btn_Back");
+            Button? savesBackBtn = savesBackTr != null ? savesBackTr.GetComponent<Button>() : null;
+            if (savesBackBtn != null)
+            {
+                BindButton(savesBackBtn, menuCtrl.OnBackClicked);
+            }
+
+            // 2. Create/update PauseMenuPanel
+            GameObject pausePanel = EnsureOverlayPanel("PauseMenuPanel", canvasGo.transform, "ПАУЗА");
+            Transform? pauseTitleTr = pausePanel.transform.Find("TitleText");
+            if (pauseTitleTr != null)
+            {
+                var pauseTitleRt = pauseTitleTr.GetComponent<RectTransform>();
+                pauseTitleRt.anchoredPosition = new Vector2(0f, 160f);
+                pauseTitleRt.sizeDelta = new Vector2(600f, 80f);
+                var pauseTitleTmp = pauseTitleTr.GetComponent<TMP_Text>();
+                if (pauseTitleTmp != null)
+                {
+                    pauseTitleTmp.fontSize = 38f;
+                    pauseTitleTmp.fontStyle = FontStyles.Bold;
+                    pauseTitleTmp.color = hudPink;
+                }
+            }
+
+            Button resumeBtn = EnsureButton("Btn_Resume", pausePanel.transform, "Продолжить", new Vector2(0f, 60f));
+            Button pauseSavesBtn = EnsureButton("Btn_Saves", pausePanel.transform, "Saves", new Vector2(0f, -10f));
+            Button pauseMenuBtn = EnsureButton("Btn_MainMenu", pausePanel.transform, "В главное меню", new Vector2(0f, -80f));
+            Button pauseQuitBtn = EnsureButton("Btn_Quit", pausePanel.transform, "Quit", new Vector2(0f, -150f));
+
+            BindButton(resumeBtn, menuCtrl.OnResumeClicked);
+            BindButton(pauseSavesBtn, menuCtrl.OnSavesClicked);
+            BindButton(pauseMenuBtn, menuCtrl.OnBackToMainMenuClicked);
+            BindButton(pauseQuitBtn, menuCtrl.OnExitClicked);
+
+            // 3. Create/update VictoryPanel
+            GameObject victoryPanel = EnsureOverlayPanel("VictoryPanel", canvasGo.transform, "ВСЕ ЧУБИКИ СОБРАНЫ!");
+            Sprite? victoryBorder = EnsureSlicedSprite(
+                "Assets/Art/UI/KenneyBorders/Double/Border/panel-border-015.png",
+                new Vector4(32f, 32f, 32f, 32f));
+            var victoryImg = victoryPanel.GetComponent<Image>();
+            if (victoryImg != null && victoryBorder != null)
+            {
+                victoryImg.sprite = victoryBorder;
+                victoryImg.type = Image.Type.Sliced;
+            }
+
+            Transform? victoryTitleTr = victoryPanel.transform.Find("TitleText");
+            if (victoryTitleTr != null)
+            {
+                var victoryTitleRt = victoryTitleTr.GetComponent<RectTransform>();
+                victoryTitleRt.anchoredPosition = new Vector2(0f, 160f);
+                victoryTitleRt.sizeDelta = new Vector2(760f, 90f);
+                var victoryTitleTmp = victoryTitleTr.GetComponent<TMP_Text>();
+                if (victoryTitleTmp != null)
+                {
+                    victoryTitleTmp.fontSize = 36f;
+                    victoryTitleTmp.fontStyle = FontStyles.Bold;
+                    victoryTitleTmp.color = hudPink;
+                }
+            }
+
+            Transform? existingStatsTr = victoryPanel.transform.Find("VictoryStatsText");
+            TMP_Text victoryStatsTmp = existingStatsTr != null && existingStatsTr.GetComponent<TMP_Text>() != null
+                ? existingStatsTr.GetComponent<TMP_Text>()
+                : CreateTmpText("VictoryStatsText", victoryPanel.transform, "Время прохождения: 00:00", 28f, new Vector2(0f, 15f), new Vector2(720f, 180f));
+
+            var statsRt = victoryStatsTmp.GetComponent<RectTransform>();
+            statsRt.anchoredPosition = new Vector2(0f, 15f);
+            statsRt.sizeDelta = new Vector2(720f, 180f);
+            victoryStatsTmp.fontSize = 28f;
+            victoryStatsTmp.color = new Color(0.15f, 0.16f, 0.22f, 1f);
+
+            Button victorySavesBtn = EnsureButton("Btn_Saves", victoryPanel.transform, "Saves", new Vector2(-240f, -140f));
+            Button victoryMenuBtn = EnsureButton("Btn_MainMenu", victoryPanel.transform, "В главное меню", new Vector2(0f, -140f));
+            Button victoryQuitBtn = EnsureButton("Btn_Quit", victoryPanel.transform, "Quit", new Vector2(240f, -140f));
+
+            BindButton(victorySavesBtn, menuCtrl.OnSavesClicked);
+            BindButton(victoryMenuBtn, menuCtrl.OnBackToMainMenuClicked);
+            BindButton(victoryQuitBtn, menuCtrl.OnExitClicked);
+
+            // 4. Wire PauseMenuPanel, VictoryPanel, and VictoryStatsText onto MainMenuController2D
+            var menuSo = new SerializedObject(menuCtrl);
+            SetObjRef(menuSo, "pauseMenuPanel", pausePanel);
+            SetObjRef(menuSo, "victoryPanel", victoryPanel);
+            SetObjRef(menuSo, "victoryStatsText", victoryStatsTmp);
+            menuSo.ApplyModifiedProperties();
+
+            pausePanel.SetActive(false);
+            victoryPanel.SetActive(false);
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log("[ChubikiSetup] Меню паузы (Esc) и экран завершения (время, Saves, В главное меню, Quit) настроены и сохранены!");
+        }
+
+        [MenuItem("Tools/Chubiki Setup/Setup Difficulty & Defeat Panels")]
+        public static void SetupDifficultyAndDefeatPanels()
+        {
+            GameObject? canvasGo = GameObject.Find("Canvas");
+            if (canvasGo == null)
+            {
+                Debug.LogError("[ChubikiSetup] Не найден объект Canvas!");
+                return;
+            }
+
+            var menuCtrl = canvasGo.GetComponent<MainMenuController2D>();
+            if (menuCtrl == null)
+            {
+                Debug.LogError("[ChubikiSetup] На Canvas не найден компонент MainMenuController2D!");
+                return;
+            }
+
+            Color hudPink = new Color(0.91f, 0.36f, 0.62f, 1f);
+
+            // 1. DifficultySelectPanel
+            GameObject diffPanel = EnsureOverlayPanel("DifficultySelectPanel", canvasGo.transform, "ВЫБЕРИ СЛОЖНОСТЬ");
+            Transform? diffTitleTr = diffPanel.transform.Find("TitleText");
+            if (diffTitleTr != null)
+            {
+                var diffTitleRt = diffTitleTr.GetComponent<RectTransform>();
+                diffTitleRt.anchoredPosition = new Vector2(0f, 175f);
+                diffTitleRt.sizeDelta = new Vector2(720f, 80f);
+                var diffTitleTmp = diffTitleTr.GetComponent<TMP_Text>();
+                if (diffTitleTmp != null)
+                {
+                    diffTitleTmp.fontSize = 36f;
+                    diffTitleTmp.fontStyle = FontStyles.Bold;
+                    diffTitleTmp.color = hudPink;
+                }
+            }
+
+            Button easyBtn = EnsureWideButton("Btn_Easy", diffPanel.transform, "Easy — мягкие уговоры 50/50", new Vector2(0f, 70f));
+            Button medBtn = EnsureWideButton("Btn_Medium", diffPanel.transform, "Medium — честные последствия", new Vector2(0f, -5f));
+            Button hardBtn = EnsureWideButton("Btn_Hard", diffPanel.transform, "Hard — сложная психология", new Vector2(0f, -80f));
+            Button diffBackBtn = EnsureButton("Btn_Back", diffPanel.transform, "Назад", new Vector2(0f, -165f));
+
+            BindButton(easyBtn, menuCtrl.OnSelectEasyClicked);
+            BindButton(medBtn, menuCtrl.OnSelectMediumClicked);
+            BindButton(hardBtn, menuCtrl.OnSelectHardClicked);
+            BindButton(diffBackBtn, menuCtrl.OnBackToMainMenuClicked);
+
+            // 2. DefeatPanel
+            GameObject defeatPanel = EnsureOverlayPanel("DefeatPanel", canvasGo.transform, "ПРОИГРЫШ");
+            Transform? defeatTitleTr = defeatPanel.transform.Find("TitleText");
+            if (defeatTitleTr != null)
+            {
+                var defeatTitleRt = defeatTitleTr.GetComponent<RectTransform>();
+                defeatTitleRt.anchoredPosition = new Vector2(0f, 150f);
+                defeatTitleRt.sizeDelta = new Vector2(720f, 80f);
+                var defeatTitleTmp = defeatTitleTr.GetComponent<TMP_Text>();
+                if (defeatTitleTmp != null)
+                {
+                    defeatTitleTmp.fontSize = 38f;
+                    defeatTitleTmp.fontStyle = FontStyles.Bold;
+                    defeatTitleTmp.color = new Color(0.85f, 0.22f, 0.42f, 1f);
+                }
+            }
+
+            Transform? existingReasonTr = defeatPanel.transform.Find("DefeatReasonText");
+            TMP_Text defeatReasonTmp = existingReasonTr != null && existingReasonTr.GetComponent<TMP_Text>() != null
+                ? existingReasonTr.GetComponent<TMP_Text>()
+                : CreateTmpText("DefeatReasonText", defeatPanel.transform, "Ты обидел всех Чубиков, они больше не вернутся.", 28f, new Vector2(0f, 20f), new Vector2(760f, 140f));
+
+            var reasonRt = defeatReasonTmp.GetComponent<RectTransform>();
+            reasonRt.anchoredPosition = new Vector2(0f, 20f);
+            reasonRt.sizeDelta = new Vector2(760f, 140f);
+            defeatReasonTmp.fontSize = 28f;
+            defeatReasonTmp.color = new Color(0.15f, 0.16f, 0.22f, 1f);
+
+            Button defeatMenuBtn = EnsureButton("Btn_MainMenu", defeatPanel.transform, "В главное меню", new Vector2(-140f, -130f));
+            Button defeatQuitBtn = EnsureButton("Btn_Quit", defeatPanel.transform, "Quit", new Vector2(140f, -130f));
+
+            BindButton(defeatMenuBtn, menuCtrl.OnBackToMainMenuClicked);
+            BindButton(defeatQuitBtn, menuCtrl.OnExitClicked);
+
+            // 3. Wire DifficultySelectPanel, DefeatPanel, and DefeatReasonText onto MainMenuController2D
+            var menuSo = new SerializedObject(menuCtrl);
+            SetObjRef(menuSo, "difficultySelectPanel", diffPanel);
+            SetObjRef(menuSo, "defeatPanel", defeatPanel);
+            SetObjRef(menuSo, "defeatReasonText", defeatReasonTmp);
+            menuSo.ApplyModifiedProperties();
+
+            diffPanel.SetActive(false);
+            defeatPanel.SetActive(false);
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log("[ChubikiSetup] Панель выбора сложности (Easy/Medium/Hard) и экран поражения настроены и сохранены!");
+        }
+
+        [MenuItem("Tools/Chubiki Setup/Setup Butterfly & 4 Playable Challenges")]
+        public static void SetupButterflyAndChallenges()
+        {
+            GameObject? canvasGo = GameObject.Find("Canvas");
+            GameObject? gmGo = GameObject.Find("GameManager");
+            GameObject? playerGo = GameObject.Find("Player");
+
+            if (canvasGo == null || gmGo == null || playerGo == null)
+            {
+                Debug.LogError("[ChubikiSetup] Не найдены Canvas, GameManager или Player!");
+                return;
+            }
+
+            var storyCtrl = gmGo.GetComponent<StoryController>();
+            GameObject? npcRoot = GameObject.Find("ChubiksWorld");
+            if (npcRoot == null)
+            {
+                npcRoot = new GameObject("ChubiksWorld");
+                Undo.RegisterCreatedObjectUndo(npcRoot, "Create ChubiksWorld");
+            }
+
+            // 1. Place ButterflyItem at (9, -16, 0) — right side, lower than Plob (-15, -12)
+            Transform? existingButterfly = npcRoot.transform.Find("ButterflyItem");
+            GameObject butterflyGo = existingButterfly != null
+                ? existingButterfly.gameObject
+                : new GameObject("ButterflyItem", typeof(SpriteRenderer), typeof(CircleCollider2D), typeof(ButterflyPickup2D));
+            if (existingButterfly == null)
+            {
+                Undo.RegisterCreatedObjectUndo(butterflyGo, "Create ButterflyItem");
+                butterflyGo.transform.SetParent(npcRoot.transform, worldPositionStays: false);
+            }
+
+            butterflyGo.transform.position = new Vector3(9f, -16f, 0f);
+            butterflyGo.transform.localScale = new Vector3(0.09f, 0.09f, 1f);
+
+            var bfSr = butterflyGo.GetComponent<SpriteRenderer>();
+            if (bfSr != null)
+            {
+                Sprite? bfSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Sprites/Butterfly.png");
+                if (bfSprite != null)
+                {
+                    bfSr.sprite = bfSprite;
+                    bfSr.color = Color.white;
+                }
+                bfSr.sortingOrder = 6;
+            }
+
+            var bfCol = butterflyGo.GetComponent<CircleCollider2D>();
+            if (bfCol != null)
+            {
+                bfCol.isTrigger = true;
+                bfCol.radius = 12f;
+            }
+
+            var butterflyComp = butterflyGo.GetComponent<ButterflyPickup2D>();
+            if (butterflyComp == null) butterflyComp = Undo.AddComponent<ButterflyPickup2D>(butterflyGo);
+            var bfSo = new SerializedObject(butterflyComp);
+            SetObjRef(bfSo, "playerTransform", playerGo.transform);
+            SetObjRef(bfSo, "storyController", storyCtrl);
+            bfSo.ApplyModifiedProperties();
+
+            // 2. Add ButterflyDot on MinimapPanel and wire to MinimapController2D
+            Transform? mapTr = canvasGo.transform.Find("MinimapPanel") ?? canvasGo.transform.Find("TopLeftPanel/MinimapPanel");
+            if (mapTr != null)
+            {
+                RectTransform bfDot = EnsureMinimapDot(mapTr, "ButterflyDot", new Color(0.55f, 0.90f, 1f, 1f), 8f);
+                Transform? playerDotTr = mapTr.Find("PlayerDot");
+                if (playerDotTr != null) playerDotTr.SetAsLastSibling();
+
+                var minimapCtrl = mapTr.GetComponent<MinimapController2D>();
+                if (minimapCtrl != null)
+                {
+                    var mmSo = new SerializedObject(minimapCtrl);
+                    SetObjRef(mmSo, "butterflyWorld", butterflyGo.transform);
+                    SetObjRef(mmSo, "butterflyDot", bfDot);
+                    mmSo.ApplyModifiedProperties();
+                }
+            }
+
+            // 3. Ensure ChubikChallenge2D on GameManager and wire placeholder arrows + NPCs
+            var challengeCtrl = gmGo.GetComponent<ChubikChallenge2D>();
+            if (challengeCtrl == null) challengeCtrl = Undo.AddComponent<ChubikChallenge2D>(gmGo);
+
+            ChubikNPC2D? plobNpc = npcRoot.transform.Find("Plob_NPC")?.GetComponent<ChubikNPC2D>();
+            ChubikNPC2D? blimNpc = npcRoot.transform.Find("Blim_NPC")?.GetComponent<ChubikNPC2D>();
+            ChubikNPC2D? nanoNpc = npcRoot.transform.Find("Nano_NPC")?.GetComponent<ChubikNPC2D>();
+            ChubikNPC2D? dapNpc = npcRoot.transform.Find("Dap_NPC")?.GetComponent<ChubikNPC2D>();
+
+            var chSo = new SerializedObject(challengeCtrl);
+            SetObjRef(chSo, "arrowLeftSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Sprites/left.png"));
+            SetObjRef(chSo, "arrowRightSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Sprites/right.png"));
+            SetObjRef(chSo, "arrowUpSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Sprites/top.png"));
+            SetObjRef(chSo, "arrowDownSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Sprites/floor.png"));
+            SetObjRef(chSo, "plobCopySprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Sprites/PlobMain.png"));
+            SetObjRef(chSo, "storyController", storyCtrl);
+            SetObjRef(chSo, "playerTransform", playerGo.transform);
+            SetObjRef(chSo, "plobNpc", plobNpc);
+            SetObjRef(chSo, "blimNpc", blimNpc);
+            SetObjRef(chSo, "nanoNpc", nanoNpc);
+            SetObjRef(chSo, "dapNpc", dapNpc);
+            SetObjRef(chSo, "butterfly", butterflyComp);
+            chSo.ApplyModifiedProperties();
+
+            // 4. Wire challengeController on all 4 NPCs and butterflyItem on Plob_NPC
+            WireNpcChallenge(plobNpc, challengeCtrl, butterflyComp);
+            WireNpcChallenge(blimNpc, challengeCtrl, null);
+            WireNpcChallenge(nanoNpc, challengeCtrl, null);
+            WireNpcChallenge(dapNpc, challengeCtrl, null);
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log("[ChubikiSetup] Бабочка (9, -16) и все 4 игровых испытания (стрелки-заглушки left/right/top/floor) настроены и сохранены!");
+        }
+
+        private static void WireNpcChallenge(ChubikNPC2D? npc, ChubikChallenge2D challengeCtrl, ButterflyPickup2D? butterfly)
+        {
+            if (npc == null) return;
+            var so = new SerializedObject(npc);
+            SetObjRef(so, "challengeController", challengeCtrl);
+            if (butterfly != null) SetObjRef(so, "butterflyItem", butterfly);
+            so.ApplyModifiedProperties();
+        }
+
+        [MenuItem("Tools/Chubiki Setup/Polish UI, Gradient Mood Bar, Choices & Victory Huddle")]
+        public static void PolishUiMoodBarAndEnding()
+        {
+            GameObject? canvasGo = GameObject.Find("Canvas");
+            if (canvasGo == null)
+            {
+                Debug.LogError("[ChubikiSetup] Не найден объект Canvas!");
+                return;
+            }
+
+            // 1. Generate rectangular horizontal gradient sprite for Mood Bar
+            const string gradientAssetPath = "Assets/Art/UI/MoodBarGradient.png";
+            Directory.CreateDirectory("Assets/Art/UI");
+            Sprite? gradientSprite = CreateGradientBarSprite(gradientAssetPath);
+
+            // 2. Rectangular gradient MoodSlider + wider TopRightPanel
+            Transform? topRight = canvasGo.transform.Find("TopRightPanel");
+            if (topRight != null)
+            {
+                var trRt = topRight.GetComponent<RectTransform>();
+                if (trRt != null)
+                {
+                    Undo.RecordObject(trRt, "Widen TopRightPanel");
+                    trRt.anchorMin = new Vector2(1f, 1f);
+                    trRt.anchorMax = new Vector2(1f, 1f);
+                    trRt.pivot = new Vector2(1f, 1f);
+                    trRt.anchoredPosition = new Vector2(-20f, -20f);
+                    trRt.sizeDelta = new Vector2(360f, 145f);
+                }
+
+                Transform? sliderTr = topRight.Find("MoodSlider");
+                if (sliderTr != null)
+                {
+                    var sliderRt = sliderTr.GetComponent<RectTransform>();
+                    if (sliderRt != null)
+                    {
+                        Undo.RecordObject(sliderRt, "Style Rectangular MoodSlider");
+                        sliderRt.anchorMin = new Vector2(1f, 1f);
+                        sliderRt.anchorMax = new Vector2(1f, 1f);
+                        sliderRt.pivot = new Vector2(1f, 1f);
+                        sliderRt.anchoredPosition = new Vector2(-10f, -14f);
+                        sliderRt.sizeDelta = new Vector2(280f, 26f);
+                    }
+
+                    var slider = sliderTr.GetComponent<Slider>();
+                    if (slider != null)
+                    {
+                        Undo.RecordObject(slider, "Disable MoodSlider Interactable");
+                        slider.interactable = false;
+                    }
+
+                    Transform? bgTr = sliderTr.Find("Background");
+                    if (bgTr != null)
+                    {
+                        var bgRt = bgTr.GetComponent<RectTransform>();
+                        if (bgRt != null) SetAnchoredRect(bgRt, Vector2.zero, Vector2.one);
+                        var bgImg = bgTr.GetComponent<Image>();
+                        if (bgImg != null)
+                        {
+                            Undo.RecordObject(bgImg, "Rectangular MoodSlider Background");
+                            bgImg.sprite = null;
+                            bgImg.color = new Color(0.90f, 0.84f, 0.88f, 1f);
+                        }
+                    }
+
+                    Transform? fillAreaTr = sliderTr.Find("Fill Area");
+                    if (fillAreaTr != null)
+                    {
+                        var faRt = fillAreaTr.GetComponent<RectTransform>();
+                        if (faRt != null)
+                        {
+                            faRt.anchorMin = Vector2.zero;
+                            faRt.anchorMax = Vector2.one;
+                            faRt.offsetMin = new Vector2(2f, 2f);
+                            faRt.offsetMax = new Vector2(-2f, -2f);
+                        }
+
+                        Transform? fillTr = fillAreaTr.Find("Fill");
+                        if (fillTr != null)
+                        {
+                            var fRt = fillTr.GetComponent<RectTransform>();
+                            if (fRt != null) SetAnchoredRect(fRt, Vector2.zero, Vector2.one);
+                            var fImg = fillTr.GetComponent<Image>();
+                            if (fImg != null)
+                            {
+                                Undo.RecordObject(fImg, "Gradient MoodSlider Fill");
+                                fImg.sprite = gradientSprite;
+                                fImg.type = Image.Type.Simple;
+                                fImg.color = Color.white;
+                            }
+                        }
+                    }
+
+                    Transform? handleAreaTr = sliderTr.Find("Handle Slide Area");
+                    if (handleAreaTr != null)
+                    {
+                        handleAreaTr.gameObject.SetActive(false);
+                    }
+                }
+
+                ConfigureTopCornerLabel(
+                    topRight.Find("MoodLabelText"),
+                    new Vector2(1f, 1f),
+                    new Vector2(1f, 1f),
+                    new Vector2(-10f, -48f),
+                    new Vector2(340f, 38f),
+                    22f,
+                    TextAlignmentOptions.MidlineRight);
+
+                ConfigureTopCornerLabel(
+                    topRight.Find("TimerText"),
+                    new Vector2(1f, 1f),
+                    new Vector2(1f, 1f),
+                    new Vector2(-10f, -88f),
+                    new Vector2(340f, 34f),
+                    20f,
+                    TextAlignmentOptions.MidlineRight);
+            }
+
+            // 3. Widen TopLeftPanel texts (ProgressText & HintText)
+            Transform? topLeft = canvasGo.transform.Find("TopLeftPanel");
+            if (topLeft != null)
+            {
+                var tlRt = topLeft.GetComponent<RectTransform>();
+                if (tlRt != null)
+                {
+                    Undo.RecordObject(tlRt, "Widen TopLeftPanel");
+                    tlRt.anchorMin = new Vector2(0f, 1f);
+                    tlRt.anchorMax = new Vector2(0f, 1f);
+                    tlRt.pivot = new Vector2(0f, 1f);
+                    tlRt.anchoredPosition = new Vector2(195f, -20f);
+                    tlRt.sizeDelta = new Vector2(780f, 155f);
+                }
+
+                ConfigureTopCornerLabel(
+                    topLeft.Find("ProgressText"),
+                    new Vector2(0f, 1f),
+                    new Vector2(0f, 1f),
+                    new Vector2(0f, 0f),
+                    new Vector2(740f, 42f),
+                    26f,
+                    TextAlignmentOptions.TopLeft);
+
+                ConfigureTopCornerLabel(
+                    topLeft.Find("HintText"),
+                    new Vector2(0f, 1f),
+                    new Vector2(0f, 1f),
+                    new Vector2(0f, -46f),
+                    new Vector2(760f, 100f),
+                    22f,
+                    TextAlignmentOptions.TopLeft);
+            }
+
+            // 4. Stretch DialogueBoxPanel & full-width stacked Choice buttons
+            Transform? boxTr = canvasGo.transform.Find("DialogueBoxPanel");
+            if (boxTr != null)
+            {
+                var boxRt = boxTr.GetComponent<RectTransform>();
+                if (boxRt != null) SetAnchoredRect(boxRt, new Vector2(0.05f, 0.02f), new Vector2(0.95f, 0.32f));
+
+                Transform? spTr = boxTr.Find("SpeakerNameText");
+                if (spTr != null)
+                {
+                    SetAnchoredRect(spTr.GetComponent<RectTransform>(), new Vector2(0.03f, 0.78f), new Vector2(0.55f, 0.95f));
+                    var spTmp = spTr.GetComponent<TMP_Text>();
+                    if (spTmp != null)
+                    {
+                        spTmp.fontSize = 28f;
+                        spTmp.fontStyle = FontStyles.Bold;
+                        spTmp.alignment = TextAlignmentOptions.MidlineLeft;
+                    }
+                }
+
+                Transform? bodyTr = boxTr.Find("DialogueText");
+                if (bodyTr != null)
+                {
+                    SetAnchoredRect(bodyTr.GetComponent<RectTransform>(), new Vector2(0.03f, 0.46f), new Vector2(0.97f, 0.77f));
+                    var bodyTmp = bodyTr.GetComponent<TMP_Text>();
+                    if (bodyTmp != null)
+                    {
+                        bodyTmp.fontSize = 25f;
+                        bodyTmp.alignment = TextAlignmentOptions.TopLeft;
+                        bodyTmp.textWrappingMode = TextWrappingModes.Normal;
+                    }
+                }
+
+                Transform? hintTr = boxTr.Find("DialogueNextHintText");
+                if (hintTr != null)
+                {
+                    SetAnchoredRect(hintTr.GetComponent<RectTransform>(), new Vector2(0.60f, 0.80f), new Vector2(0.97f, 0.95f));
+                    var hintTmp = hintTr.GetComponent<TMP_Text>();
+                    if (hintTmp != null)
+                    {
+                        hintTmp.fontSize = 19f;
+                        hintTmp.alignment = TextAlignmentOptions.MidlineRight;
+                    }
+                }
+
+                StretchDialogueChoice(boxTr.Find("ChoiceBtn_0"), new Vector2(0.03f, 0.24f), new Vector2(0.97f, 0.42f));
+                StretchDialogueChoice(boxTr.Find("ChoiceBtn_1"), new Vector2(0.03f, 0.04f), new Vector2(0.97f, 0.22f));
+            }
+
+            // 5. Update serialized MainMenuController2D scatter offsets (Nano UP, Dap DOWN)
+            var menuCtrl = canvasGo.GetComponent<MainMenuController2D>();
+            if (menuCtrl != null)
+            {
+                var menuSo = new SerializedObject(menuCtrl);
+                SerializedProperty? nanoOff = menuSo.FindProperty("nanoScatterOffset");
+                if (nanoOff != null) nanoOff.vector2Value = new Vector2(0f, 950f);
+                SerializedProperty? dapOff = menuSo.FindProperty("dapScatterOffset");
+                if (dapOff != null) dapOff.vector2Value = new Vector2(0f, -950f);
+                menuSo.ApplyModifiedProperties();
+            }
+
+            // 6. Cozy Chubik huddle at the end (World RegistrationSpots + VictoryPanel UI group)
+            Transform? regRoot = GameObject.Find("RegistrationSpots")?.transform;
+            if (regRoot != null)
+            {
+                MoveSpot(regRoot.Find("Spot_Plob"), new Vector3(-1.60f, 0.15f, 0f));
+                MoveSpot(regRoot.Find("Spot_Blim"), new Vector3(-0.55f, 0.40f, 0f));
+                MoveSpot(regRoot.Find("Spot_Nano"), new Vector3(0.55f, 0.40f, 0f));
+                MoveSpot(regRoot.Find("Spot_Dap"),  new Vector3(1.60f, 0.15f, 0f));
+            }
+
+            Transform? victoryTr = canvasGo.transform.Find("VictoryPanel");
+            if (victoryTr != null)
+            {
+                Transform? vTitle = victoryTr.Find("TitleText");
+                if (vTitle != null)
+                {
+                    var rt = vTitle.GetComponent<RectTransform>();
+                    rt.anchoredPosition = new Vector2(0f, 220f);
+                }
+
+                Transform? vStats = victoryTr.Find("VictoryStatsText");
+                if (vStats != null)
+                {
+                    var rt = vStats.GetComponent<RectTransform>();
+                    rt.anchoredPosition = new Vector2(0f, -25f);
+                    rt.sizeDelta = new Vector2(760f, 150f);
+                }
+
+                MoveAnchoredY(victoryTr.Find("Btn_Saves"), -185f);
+                MoveAnchoredY(victoryTr.Find("Btn_MainMenu"), -185f);
+                MoveAnchoredY(victoryTr.Find("Btn_Quit"), -185f);
+
+                Transform? huddleTr = victoryTr.Find("VictoryChubiksGroup");
+                GameObject huddleGo = huddleTr != null
+                    ? huddleTr.gameObject
+                    : new GameObject("VictoryChubiksGroup", typeof(RectTransform));
+                if (huddleTr == null)
+                {
+                    Undo.RegisterCreatedObjectUndo(huddleGo, "Create VictoryChubiksGroup");
+                    huddleGo.transform.SetParent(victoryTr, worldPositionStays: false);
+                }
+
+                var hRt = huddleGo.GetComponent<RectTransform>();
+                hRt.anchorMin = new Vector2(0.5f, 0.5f);
+                hRt.anchorMax = new Vector2(0.5f, 0.5f);
+                hRt.pivot = new Vector2(0.5f, 0.5f);
+                hRt.anchoredPosition = new Vector2(0f, 105f);
+                hRt.sizeDelta = new Vector2(520f, 130f);
+
+                EnsureHuddleImage(huddleGo.transform, "Plob", "Assets/Art/Sprites/PlobMain.png", new Vector2(-150f, 0f));
+                EnsureHuddleImage(huddleGo.transform, "Blim", "Assets/Art/Sprites/BlimMain.png", new Vector2(-50f, 6f));
+                EnsureHuddleImage(huddleGo.transform, "Nano", "Assets/Art/Sprites/NanoMain.png", new Vector2(50f, 6f));
+                EnsureHuddleImage(huddleGo.transform, "Dap",  "Assets/Art/Sprites/PanMain.png",  new Vector2(150f, 0f));
+            }
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log("[ChubikiSetup] Готово: прямоугольный градиентный MoodSlider, широкие тексты/ответы, Нано вверх / Дап вниз, и кучка из 4 Чубиков в финале!");
+        }
+
+        private static Sprite? CreateGradientBarSprite(string assetPath)
+        {
+            const int width = 256;
+            const int height = 32;
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, mipChain: false);
+
+            Color low = new Color(0.88f, 0.28f, 0.45f, 1f);
+            Color mid = new Color(0.97f, 0.78f, 0.30f, 1f);
+            Color high = new Color(0.34f, 0.84f, 0.55f, 1f);
+
+            for (int x = 0; x < width; x++)
+            {
+                float t = x / (float)(width - 1);
+                Color c = t < 0.5f
+                    ? Color.Lerp(low, mid, t * 2f)
+                    : Color.Lerp(mid, high, (t - 0.5f) * 2f);
+
+                for (int y = 0; y < height; y++)
+                {
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            File.WriteAllBytes(assetPath, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
+            if (AssetImporter.GetAtPath(assetPath) is TextureImporter importer)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.SaveAndReimport();
+            }
+
+            return AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+        }
+
+        private static void ConfigureTopCornerLabel(
+            Transform? tr,
+            Vector2 anchor,
+            Vector2 pivot,
+            Vector2 pos,
+            Vector2 size,
+            float fontSize,
+            TextAlignmentOptions align)
+        {
+            if (tr == null) return;
+            var rt = tr.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                Undo.RecordObject(rt, $"Layout {tr.name}");
+                rt.anchorMin = anchor;
+                rt.anchorMax = anchor;
+                rt.pivot = pivot;
+                rt.anchoredPosition = pos;
+                rt.sizeDelta = size;
+            }
+
+            var tmp = tr.GetComponent<TMP_Text>();
+            if (tmp != null)
+            {
+                Undo.RecordObject(tmp, $"Style {tr.name}");
+                tmp.fontSize = fontSize;
+                tmp.alignment = align;
+                tmp.textWrappingMode = TextWrappingModes.Normal;
+            }
+        }
+
+        private static void StretchDialogueChoice(Transform? btnTr, Vector2 anchorMin, Vector2 anchorMax)
+        {
+            if (btnTr == null) return;
+            var rt = btnTr.GetComponent<RectTransform>();
+            if (rt != null) SetAnchoredRect(rt, anchorMin, anchorMax);
+
+            Transform? labelTr = btnTr.Find("Label");
+            if (labelTr != null)
+            {
+                var lrt = labelTr.GetComponent<RectTransform>();
+                if (lrt != null) SetAnchoredRect(lrt, new Vector2(0.02f, 0.05f), new Vector2(0.98f, 0.95f));
+                var tmp = labelTr.GetComponent<TMP_Text>();
+                if (tmp != null)
+                {
+                    tmp.fontSize = 22f;
+                    tmp.alignment = TextAlignmentOptions.MidlineLeft;
+                    tmp.textWrappingMode = TextWrappingModes.Normal;
+                }
+            }
+        }
+
+        private static void MoveSpot(Transform? spotTr, Vector3 pos)
+        {
+            if (spotTr == null) return;
+            Undo.RecordObject(spotTr, $"Move {spotTr.name}");
+            spotTr.position = pos;
+        }
+
+        private static void MoveAnchoredY(Transform? tr, float y)
+        {
+            if (tr == null) return;
+            var rt = tr.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                Undo.RecordObject(rt, $"Move {tr.name}");
+                rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, y);
+            }
+        }
+
+        private static void EnsureHuddleImage(Transform parent, string name, string spritePath, Vector2 pos)
+        {
+            Transform? existing = parent.Find(name);
+            GameObject go = existing != null
+                ? existing.gameObject
+                : new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            if (existing == null)
+            {
+                Undo.RegisterCreatedObjectUndo(go, $"Create Victory Huddle {name}");
+                go.transform.SetParent(parent, worldPositionStays: false);
+            }
+
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = new Vector2(115f, 115f);
+
+            var img = go.GetComponent<Image>();
+            img.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(spritePath);
+            img.preserveAspect = true;
+            img.color = Color.white;
+        }
+
+        private static Button EnsureWideButton(string name, Transform parent, string label, Vector2 anchoredPos)
+        {
+            Button btn = EnsureButton(name, parent, label, anchoredPos);
+            var rt = btn.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(480f, 56f);
+            var tmp = btn.GetComponentInChildren<TMP_Text>();
+            if (tmp != null)
+            {
+                tmp.text = label;
+                tmp.fontSize = 24f;
+                var lrt = tmp.GetComponent<RectTransform>();
+                lrt.sizeDelta = new Vector2(440f, 44f);
+            }
+            return btn;
+        }
+
+        private static void SetAnchoredRect(RectTransform rt, Vector2 anchorMin, Vector2 anchorMax)
+        {
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+        }
+
+        private static RectTransform EnsureMinimapDot(Transform parent, string name, Color color, float size)
+        {
+            Transform? existing = parent.Find(name);
+            GameObject go = existing != null
+                ? existing.gameObject
+                : new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            if (existing == null)
+            {
+                Undo.RegisterCreatedObjectUndo(go, $"Create {name}");
+                go.transform.SetParent(parent, worldPositionStays: false);
+            }
+
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(size, size);
+            go.GetComponent<Image>().color = color;
+            return rt;
+        }
+
+        private static Transform EnsureWorldNpc(
+            Transform npcParent,
+            Transform regParent,
+            StoryController? storyCtrl,
+            string objName,
+            string chubikId,
+            string displayName,
+            string questTitle,
+            Vector3 worldPos,
+            Vector3 regPos,
+            string spritePath,
+            Color fallbackColor)
+        {
+            Transform? spotTr = regParent.Find($"Spot_{chubikId}");
+            GameObject spotGo = spotTr != null ? spotTr.gameObject : new GameObject($"Spot_{chubikId}");
+            if (spotTr == null)
+            {
+                Undo.RegisterCreatedObjectUndo(spotGo, $"Create Spot_{chubikId}");
+                spotGo.transform.SetParent(regParent, worldPositionStays: false);
+            }
+
+            spotGo.transform.position = regPos;
+
+            Transform? existing = npcParent.Find(objName);
+            GameObject go = existing != null
+                ? existing.gameObject
+                : new GameObject(objName, typeof(SpriteRenderer), typeof(CircleCollider2D), typeof(ChubikNPC2D));
+            if (existing == null)
+            {
+                Undo.RegisterCreatedObjectUndo(go, $"Create {objName}");
+                go.transform.SetParent(npcParent, worldPositionStays: false);
+            }
+
+            go.transform.position = worldPos;
+            go.transform.localScale = new Vector3(0.35f, 0.35f, 1f);
+
+            var sr = go.GetComponent<SpriteRenderer>();
+            Sprite? sp = AssetDatabase.LoadAssetAtPath<Sprite>(spritePath);
+            if (sp != null)
+            {
+                sr.sprite = sp;
+                sr.color = Color.white;
+            }
+            else
+            {
+                sr.color = fallbackColor;
+            }
+
+            var col = go.GetComponent<CircleCollider2D>();
+            col.isTrigger = true;
+            col.radius = 5.5f;
+
+            var npc = go.GetComponent<ChubikNPC2D>();
+            var npcSo = new SerializedObject(npc);
+            npcSo.FindProperty("chubikId").stringValue = chubikId;
+            npcSo.FindProperty("displayName").stringValue = displayName;
+            npcSo.FindProperty("questTitle").stringValue = questTitle;
+            SetObjRef(npcSo, "storyController", storyCtrl);
+            SetObjRef(npcSo, "registrationSpot", spotGo.transform);
+            npcSo.ApplyModifiedProperties();
+
+            return go.transform;
+        }
+
+        private static Sprite? EnsureSlicedSprite(string assetPath, Vector4 border)
+        {
+            if (AssetImporter.GetAtPath(assetPath) is TextureImporter importer)
+            {
+                bool dirty = false;
+                if (importer.textureType != TextureImporterType.Sprite)
+                {
+                    importer.textureType = TextureImporterType.Sprite;
+                    dirty = true;
+                }
+
+                if (importer.spriteBorder != border)
+                {
+                    importer.spriteBorder = border;
+                    dirty = true;
+                }
+
+                if (dirty)
+                {
+                    importer.SaveAndReimport();
+                }
+            }
+
+            return AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+        }
+
+        [MenuItem("Tools/Chubiki Setup/Sync Natural NPC Final Lines")]
+        public static void SyncNaturalNpcFinalLines()
+        {
+            GameObject? npcRoot = GameObject.Find("ChubiksWorld");
+            if (npcRoot == null)
+            {
+                Debug.LogError("[ChubikiSetup] Не найден объект ChubiksWorld!");
+                return;
+            }
+
+            SetNpcCompletedReaction(npcRoot, "Plob_NPC", "Спасибо");
+            SetNpcCompletedReaction(npcRoot, "Blim_NPC", "Спасибо, что обратил на меня внимание");
+            SetNpcCompletedReaction(npcRoot, "Nano_NPC", "Я первый");
+            SetNpcCompletedReaction(npcRoot, "Dap_NPC", "Вместе мы справимся!");
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log("[ChubikiSetup] Финальные реплики всех 4 Чубиков обновлены и сохранены!");
+        }
+
+        private static void SetNpcCompletedReaction(GameObject npcRoot, string objectName, string reaction)
+        {
+            Transform? tr = npcRoot.transform.Find(objectName);
+            if (tr == null)
+            {
+                Debug.LogWarning($"[ChubikiSetup] Не найден NPC {objectName} в ChubiksWorld.");
+                return;
+            }
+
+            ChubikNPC2D? npc = tr.GetComponent<ChubikNPC2D>();
+            if (npc == null)
+            {
+                Debug.LogWarning($"[ChubikiSetup] На {objectName} отсутствует компонент ChubikNPC2D.");
+                return;
+            }
+
+            var so = new SerializedObject(npc);
+            SerializedProperty? prop = so.FindProperty("completedReaction");
+            if (prop != null)
+            {
+                prop.stringValue = reaction;
+                so.ApplyModifiedProperties();
+                EditorUtility.SetDirty(npc);
+            }
+        }
+
+        private static void SetObjRef(SerializedObject so, string propName, Object? value)
+        {
+            SerializedProperty? prop = so.FindProperty(propName);
+            if (prop is not null && value is not null)
+            {
+                prop.objectReferenceValue = value;
+            }
+        }
+
+        private static TMP_Text CreateTmpText(string name, Transform parent, string text, float fontSize, Vector2 anchoredPos, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+            Undo.RegisterCreatedObjectUndo(go, $"Create {name}");
+            go.transform.SetParent(parent, worldPositionStays: false);
+
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = size;
+
+            var tmp = go.GetComponent<TextMeshProUGUI>();
+            tmp.text = text;
+            tmp.fontSize = fontSize;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = Color.black;
+            return tmp;
+        }
+
+        private static Button EnsureButton(string name, Transform parent, string label, Vector2 anchoredPos)
+        {
+            Transform? existing = parent.Find(name);
+            if (existing is not null && existing.GetComponent<Button>() is Button existingBtn)
+            {
+                return existingBtn;
+            }
+
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+            Undo.RegisterCreatedObjectUndo(go, $"Create {name}");
+            go.transform.SetParent(parent, worldPositionStays: false);
+
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = new Vector2(240, 52);
+
+            var img = go.GetComponent<Image>();
+            img.color = new Color(0.92f, 0.94f, 0.98f, 1f);
+
+            CreateTmpText("Label", go.transform, label, 26, Vector2.zero, new Vector2(220, 44));
+            return go.GetComponent<Button>();
+        }
+
+        private static GameObject EnsureOverlayPanel(string name, Transform canvasTransform, string titleText)
+        {
+            Transform? existing = canvasTransform.Find(name);
+            if (existing is not null)
+            {
+                return existing.gameObject;
+            }
+
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            Undo.RegisterCreatedObjectUndo(go, $"Create {name}");
+            go.transform.SetParent(canvasTransform, worldPositionStays: false);
+
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            var img = go.GetComponent<Image>();
+            img.color = new Color(1f, 1f, 1f, 0.96f);
+
+            CreateTmpText("TitleText", go.transform, titleText, 26, new Vector2(0, 120), new Vector2(720, 220));
+            return go;
+        }
+
+        private static void BindButton(Button btn, UnityEngine.Events.UnityAction action)
+        {
+            while (btn.onClick.GetPersistentEventCount() > 0)
+            {
+                UnityEventTools.RemovePersistentListener(btn.onClick, 0);
+            }
+
+            UnityEventTools.AddPersistentListener(btn.onClick, action);
+        }
+    }
+}
+#endif
+

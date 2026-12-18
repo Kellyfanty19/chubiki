@@ -6,7 +6,7 @@ namespace Chubiki.Models
     public enum DifficultyLevel
     {
         Easy = 1,
-        Hard = 2
+        Medium = 2,
+        Hard = 3
     }
 }
-

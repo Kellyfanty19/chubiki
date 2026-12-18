@@ -4,43 +4,61 @@
   "nodes": [
     {
       "id": "nano_start",
-      "speaker": "Narrator",
-      "text": "Посередине сверху на белой равнине стоит жёлтый Нано и озадаченно крутит головой.",
-      "hint": "Нано быстрый и легкомысленный — не дай ему снова потеряться!",
+      "speaker": "Nano",
+      "text": "Кажется я далеко убежал",
+      "hint": "Нано быстрый — иди рядом, чтобы он не потерялся.",
       "moodDelta": 0,
-      "nextNodeId": "nano_talk",
+      "nextNodeId": "nano_explain",
       "choices": []
     },
     {
-      "id": "nano_talk",
+      "id": "nano_explain",
       "speaker": "Nano",
-      "text": "Кажется, я далеко убежал... Когда все разбегались, я подумал, что буду первым! А потом понял, что вообще не знаю, где выход.",
-      "hint": "Иди рядом с Нано, чтобы довести его до компании.",
+      "text": "Я на самом деле хотел немножко пробежаться... когда все начали разбегаться, я посчитал, что буду первее, и убежал далеко. Но понял, что потерялся.",
+      "hint": "Нужно идти вместе с Нано и довести его до собирающейся компании.",
       "moodDelta": 0,
       "choices": [
         {
-          "text": "Пойдём вместе, я провожу тебя обратно к друзьям!",
-          "nextNodeId": "nano_finish",
+          "text": "Пойдём рядом со мной, я доведу тебя до компании",
+          "nextNodeId": null,
+          "persuadeNextNodeId": "nano_persuade",
+          "persuadeMoodDelta": -12,
+          "isNegative": false,
           "moodDelta": 5,
           "triggerChallengeId": "NanoEscort"
         },
         {
-          "text": "Эх ты, спринтер! Держись рядом и не убегай.",
-          "nextNodeId": "nano_finish",
-          "moodDelta": 0,
-          "triggerChallengeId": "NanoEscort"
+          "text": "Зачем вообще было убегать так далеко?",
+          "nextNodeId": "nano_persuade",
+          "gracefulNextNodeId": null,
+          "isNegative": true,
+          "moodDelta": -15,
+          "triggerChallengeId": "NanoRunAway"
         }
       ]
     },
     {
-      "id": "nano_finish",
+      "id": "nano_persuade",
       "speaker": "Nano",
-      "text": "Йуху! Я первый на месте! Ну... почти первый. Спасибо, что догнал!",
-      "hint": "Нано вернулся к собирающейся компании!",
-      "moodDelta": 8,
-      "nextNodeId": null,
-      "choices": []
+      "text": "Эй, я просто быстрый! Мне скучно идти медленно, я могу снова убежать!",
+      "hint": "Заинтересуй Нано или останови его без грубости.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Договорились, идём вместе и посмотрим, кто быстрее дойдёт!",
+          "nextNodeId": null,
+          "isNegative": false,
+          "moodDelta": 5,
+          "triggerChallengeId": "NanoEscort"
+        },
+        {
+          "text": "Стой на месте и не бегай.",
+          "nextNodeId": null,
+          "isNegative": true,
+          "moodDelta": -15,
+          "triggerChallengeId": "NanoRunAway"
+        }
+      ]
     }
   ]
 }
-

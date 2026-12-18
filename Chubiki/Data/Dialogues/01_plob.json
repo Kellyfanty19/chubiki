@@ -5,19 +5,24 @@
     {
       "id": "plob_start",
       "speaker": "Narrator",
-      "text": "Следуя по синему следу в левой части карты, вы находите Плоба — большого синего Чубика. Он сидит слегка грустный и отчаявшийся.",
-      "hint": "Плоб упрям, но ценит искреннее участие.",
+      "text": "Плоб сидит в стороне, слегка грустный и отчаявшийся.",
+      "hint": "Плоб упрям, но если спросить что случилось — он откроется.",
       "moodDelta": 0,
       "choices": [
         {
-          "text": "Вернись-ка на своё место, без тебя сайт не такой красивый.",
+          "text": "Вернись ка на своё место, без тебя сайт не такой красивый.",
           "nextNodeId": "plob_stubborn",
-          "moodDelta": -10,
+          "gracefulNextNodeId": "plob_butterfly_story",
+          "isNegative": true,
+          "moodDelta": -15,
           "triggerChallengeId": "PlobWall"
         },
         {
           "text": "Что случилось, почему ты ушёл?",
           "nextNodeId": "plob_butterfly_story",
+          "persuadeNextNodeId": "plob_persuade",
+          "persuadeMoodDelta": -12,
+          "isNegative": false,
           "moodDelta": 5,
           "triggerChallengeId": null
         }
@@ -26,14 +31,39 @@
     {
       "id": "plob_stubborn",
       "speaker": "Plob",
-      "text": "Хм... ты даже не спросил, почему я ушёл! Ладно, раз ты добрался сквозь мои копии — я тебя слушаю.",
-      "hint": "Теперь самое время спросить по-доброму, что случилось.",
+      "text": "Я никуда не пойду, пока не разберёмся.",
+      "hint": "Спроси Плоба по-доброму, почему он ушёл.",
       "moodDelta": 0,
       "choices": [
         {
-          "text": "Прости. Что случилось, почему ты ушёл?",
+          "text": "Что случилось, почему ты ушёл?",
           "nextNodeId": "plob_butterfly_story",
+          "isNegative": false,
           "moodDelta": 5,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "plob_persuade",
+      "speaker": "Plob",
+      "text": "Да тебе всё равно не интересно, зачем я ушёл...",
+      "hint": "На сложной сложности Чубики сомневаются — поддержи Плоба.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Мне правда важно, расскажи, что случилось?",
+          "nextNodeId": "plob_butterfly_story",
+          "isNegative": false,
+          "moodDelta": 5,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Хватит упрямиться, пойдём обратно.",
+          "nextNodeId": "plob_stubborn",
+          "gracefulNextNodeId": "plob_butterfly_story",
+          "isNegative": true,
+          "moodDelta": -15,
           "triggerChallengeId": null
         }
       ]
@@ -41,27 +71,36 @@
     {
       "id": "plob_butterfly_story",
       "speaker": "Plob",
-      "text": "Я увидел здесь красивую бабочку и побежал за ней... но я слишком большой и медленный, чтобы успеть на неё посмотреть.",
-      "hint": "Осмотрись поблизости — бабочка наверняка сидит на цветке совсем рядом.",
+      "text": "Я побежал за бабочкой, но был слишком медленным, чтобы успеть на неё посмотреть.",
+      "hint": "Бабочка сидит совсем близко на цветке.",
       "moodDelta": 0,
       "choices": [
         {
-          "text": "Поискать бабочку на ближайшем цветке и показать Плобу",
-          "nextNodeId": "plob_happy",
+          "text": "Я поищу бабочку на цветке и принесу тебе!",
+          "nextNodeId": null,
+          "persuadeNextNodeId": "plob_butterfly_persuade",
+          "persuadeMoodDelta": -10,
+          "isNegative": false,
           "moodDelta": 10,
           "triggerChallengeId": null
         }
       ]
     },
     {
-      "id": "plob_happy",
+      "id": "plob_butterfly_persuade",
       "speaker": "Plob",
-      "text": "Ого, вот она! Спасибо тебе огромное! Теперь я спокойно вернусь на своё место.",
-      "hint": "Плоб возвращается к регистрации!",
-      "moodDelta": 5,
-      "nextNodeId": null,
-      "choices": []
+      "text": "Она уже точно улетела... не успеем.",
+      "hint": "Покажи Плобу бабочку прямо рядом на цветке.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Подожди меня здесь, я найду её и покажу тебе!",
+          "nextNodeId": null,
+          "isNegative": false,
+          "moodDelta": 5,
+          "triggerChallengeId": null
+        }
+      ]
     }
   ]
 }
-

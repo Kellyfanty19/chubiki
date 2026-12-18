@@ -72,11 +72,15 @@ namespace Chubiki.ConsoleUI
         private static DifficultyLevel SelectDifficulty()
         {
             Console.WriteLine("\nВыберите уровень сложности:");
-            Console.WriteLine("  1. Лёгкий (Easy) — настроение 60, подсказки всегда видны, без лимита времени");
-            Console.WriteLine("  2. Сложный (Hard) — настроение 40, лимит 180 сек., строже штрафы");
-            return InputValidator.ReadIntInRange("Сложность", 1, 2) == 2
-                ? DifficultyLevel.Hard
-                : DifficultyLevel.Easy;
+            Console.WriteLine("  1. Лёгкий (Easy) — мягкие уговоры 50/50 на резкие ответы, настроение 65");
+            Console.WriteLine("  2. Средний (Medium) — отрицательные ответы всегда дают отпор, настроение 55");
+            Console.WriteLine("  3. Сложный (Hard) — сложная психология (50% уговоры и на добрые ответы), штрафы х1.8, настроение 45");
+            return InputValidator.ReadIntInRange("Сложность", 1, 3) switch
+            {
+                2 => DifficultyLevel.Medium,
+                3 => DifficultyLevel.Hard,
+                _ => DifficultyLevel.Easy
+            };
         }
 
         private static bool RunGameSession(GameEngine engine, ConsoleRenderer renderer)
@@ -170,12 +174,17 @@ namespace Chubiki.ConsoleUI
                 if (node.HasChoices)
                 {
                     int choiceIndex = InputValidator.ReadIntInRange("Ваш ответ", 1, node.Choices.Count) - 1;
-                    var (nextNode, choice) = engine.DialogueManager.SelectChoice(choiceIndex);
+                    var (nextNode, choice, actualDelta, triggerChallenge, psychologyNote) =
+                        engine.ResolveDialogueChoice(choiceIndex);
 
-                    if (choice.MoodDelta != 0)
+                    if (!string.IsNullOrWhiteSpace(psychologyNote))
                     {
-                        int actual = engine.ApplyMoodChange(choice.MoodDelta);
-                        renderer.ShowMoodDelta(actual);
+                        Console.WriteLine($"  [{psychologyNote}]");
+                    }
+
+                    if (actualDelta != 0)
+                    {
+                        renderer.ShowMoodDelta(actualDelta);
                     }
 
                     if (activeCharacter is not null)
@@ -183,7 +192,12 @@ namespace Chubiki.ConsoleUI
                         Console.WriteLine($"  {activeCharacter.ReactToChoice(choiceIndex)}");
                     }
 
-                    if (!string.IsNullOrWhiteSpace(choice.TriggerChallengeId) && activeCharacter is not null)
+                    if (engine.IsDefeat)
+                    {
+                        return false;
+                    }
+
+                    if (triggerChallenge && !string.IsNullOrWhiteSpace(choice.TriggerChallengeId) && activeCharacter is not null)
                     {
                         bool passed = RunCharacterChallenge(engine, renderer, choice.TriggerChallengeId, activeCharacter);
                         if (!passed)

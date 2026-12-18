@@ -264,10 +264,10 @@ namespace Chubiki.ConsoleUI
         private static string GetSpeakerDisplayName(string speaker) =>
             speaker.ToLowerInvariant() switch
             {
-                "plob" => "Плоб (Синий)",
-                "blim" => "Блим (Розовый)",
-                "nano" => "Нано (Жёлтый)",
-                "dap" => "Дап (Оранжевый)",
+                "plob" => "Плоб",
+                "blim" => "Блим",
+                "nano" => "Нано",
+                "dap" => "Дап",
                 "player" => "Ты",
                 "narrator" => "Рассказчик",
                 _ => speaker

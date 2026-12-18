@@ -4,14 +4,19 @@ using UnityEngine;
 namespace Chubiki.UnityBridge
 {
     /// <summary>
-    /// Top-down 2D player movement inside the white space (WASD / Arrow keys).
-    /// Exposes FacingDirection for Blim's gaze-matching mechanic and locks during dialogues.
+    /// Smooth top-down 2D player movement (WASD / Arrow keys) using Rigidbody2D interpolation in FixedUpdate.
+    /// Zero per-frame allocations, zero Find/GetComponent in Update, clamped inside white-space bounds.
     /// </summary>
     [RequireComponent(typeof(Rigidbody2D))]
     public class PlayerMovement2D : MonoBehaviour
     {
-        [SerializeField] private float moveSpeed = 5f;
+        [SerializeField] private float moveSpeed = 6f;
         [SerializeField] private SpriteRenderer? spriteRenderer;
+
+        [Header("World Bounds")]
+        [SerializeField] private bool clampToBounds = true;
+        [SerializeField] private Vector2 minBounds = new Vector2(-22f, -22f);
+        [SerializeField] private Vector2 maxBounds = new Vector2(22f, 22f);
 
         private Rigidbody2D? _body;
         private Vector2 _moveInput;
@@ -19,7 +24,22 @@ namespace Chubiki.UnityBridge
         public bool CanMove { get; set; } = true;
         public Vector2 FacingDirection { get; private set; } = Vector2.right;
 
-        private void Awake() => _body = GetComponent<Rigidbody2D>();
+        private void Awake()
+        {
+            _body = GetComponent<Rigidbody2D>();
+            if (_body != null)
+            {
+                _body.gravityScale = 0f;
+                _body.freezeRotation = true;
+                _body.interpolation = RigidbodyInterpolation2D.Interpolate;
+                _body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+            }
+
+            if (spriteRenderer == null)
+            {
+                spriteRenderer = GetComponent<SpriteRenderer>();
+            }
+        }
 
         private void Update()
         {
@@ -31,12 +51,16 @@ namespace Chubiki.UnityBridge
 
             float x = Input.GetAxisRaw("Horizontal");
             float y = Input.GetAxisRaw("Vertical");
-            _moveInput = new Vector2(x, y).normalized;
+            _moveInput = new Vector2(x, y);
+            if (_moveInput.sqrMagnitude > 1f)
+            {
+                _moveInput.Normalize();
+            }
 
-            if (_moveInput.sqrMagnitude > 0.01f)
+            if (_moveInput.sqrMagnitude > 0.001f)
             {
                 FacingDirection = _moveInput;
-                if (spriteRenderer is not null && Mathf.Abs(x) > 0.01f)
+                if (spriteRenderer != null && Mathf.Abs(x) > 0.01f)
                 {
                     spriteRenderer.flipX = x < 0f;
                 }
@@ -45,12 +69,30 @@ namespace Chubiki.UnityBridge
 
         private void FixedUpdate()
         {
-            if (_body is not null)
+            if (_body == null)
             {
-                _body.linearVelocity = CanMove ? _moveInput * moveSpeed : Vector2.zero;
+                return;
+            }
+
+            if (!CanMove)
+            {
+                _body.linearVelocity = Vector2.zero;
+                return;
+            }
+
+            _body.linearVelocity = _moveInput * moveSpeed;
+
+            if (clampToBounds)
+            {
+                Vector2 pos = _body.position;
+                float cx = Mathf.Clamp(pos.x, minBounds.x, maxBounds.x);
+                float cy = Mathf.Clamp(pos.y, minBounds.y, maxBounds.y);
+                if (!Mathf.Approximately(cx, pos.x) || !Mathf.Approximately(cy, pos.y))
+                {
+                    _body.position = new Vector2(cx, cy);
+                }
             }
         }
     }
 }
 #endif
-

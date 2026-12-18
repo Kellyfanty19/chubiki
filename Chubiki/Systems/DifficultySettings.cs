@@ -3,7 +3,7 @@ using Chubiki.Models;
 namespace Chubiki.Systems
 {
     /// <summary>
-    /// Encapsulates Easy and Hard difficulty parameters (R9).
+    /// Encapsulates Easy, Medium, and Hard difficulty parameters (R9) including psychological persuasion odds.
     /// </summary>
     public class DifficultySettings
     {
@@ -14,6 +14,8 @@ namespace Chubiki.Systems
         public bool AlwaysShowHints { get; }
         public int? TimeLimitSeconds { get; }
         public double NegativeMoodMultiplier { get; }
+        public double NegativeChoiceGraceChance { get; }
+        public double PositiveChoiceBackfireChance { get; }
 
         private DifficultySettings(
             DifficultyLevel level,
@@ -22,7 +24,9 @@ namespace Chubiki.Systems
             int patienceLimit,
             bool alwaysShowHints,
             int? timeLimitSeconds,
-            double negativeMoodMultiplier)
+            double negativeMoodMultiplier,
+            double negativeChoiceGraceChance,
+            double positiveChoiceBackfireChance)
         {
             Level = level;
             DisplayName = displayName;
@@ -31,32 +35,49 @@ namespace Chubiki.Systems
             AlwaysShowHints = alwaysShowHints;
             TimeLimitSeconds = timeLimitSeconds;
             NegativeMoodMultiplier = negativeMoodMultiplier;
+            NegativeChoiceGraceChance = negativeChoiceGraceChance;
+            PositiveChoiceBackfireChance = positiveChoiceBackfireChance;
         }
 
         public static DifficultySettings Easy => new(
             level: DifficultyLevel.Easy,
             displayName: "Лёгкий (Easy)",
-            initialMood: 60,
+            initialMood: 65,
             patienceLimit: 5,
             alwaysShowHints: true,
             timeLimitSeconds: null,
-            negativeMoodMultiplier: 1.0);
+            negativeMoodMultiplier: 1.0,
+            negativeChoiceGraceChance: 0.5,
+            positiveChoiceBackfireChance: 0.0);
+
+        public static DifficultySettings Medium => new(
+            level: DifficultyLevel.Medium,
+            displayName: "Средний (Medium)",
+            initialMood: 55,
+            patienceLimit: 4,
+            alwaysShowHints: true,
+            timeLimitSeconds: null,
+            negativeMoodMultiplier: 1.4,
+            negativeChoiceGraceChance: 0.0,
+            positiveChoiceBackfireChance: 0.0);
 
         public static DifficultySettings Hard => new(
             level: DifficultyLevel.Hard,
             displayName: "Сложный (Hard)",
-            initialMood: 40,
+            initialMood: 45,
             patienceLimit: 3,
             alwaysShowHints: false,
-            timeLimitSeconds: 180,
-            negativeMoodMultiplier: 1.5);
+            timeLimitSeconds: null,
+            negativeMoodMultiplier: 1.8,
+            negativeChoiceGraceChance: 0.0,
+            positiveChoiceBackfireChance: 0.5);
 
         public static DifficultySettings FromLevel(DifficultyLevel level) =>
             level switch
             {
+                DifficultyLevel.Medium => Medium,
                 DifficultyLevel.Hard => Hard,
                 _ => Easy
             };
     }
 }
-
