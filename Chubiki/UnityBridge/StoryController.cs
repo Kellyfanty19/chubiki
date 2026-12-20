@@ -25,6 +25,10 @@ namespace Chubiki.UnityBridge
         [SerializeField] private GameObject? hudRoot;
         [SerializeField] private MainMenuController2D? mainMenu;
         [SerializeField] private PlayerMovement2D? playerMovement;
+        [SerializeField] private ChubikChallenge2D? challengeController;
+        [SerializeField] private ButterflyPickup2D? butterflyItem;
+        [SerializeField] private Transform? playerTransform;
+        [SerializeField] private ChubikNPC2D[]? allNpcs;
 
         [Header("Big Bottom Dialogue Box UI")]
         [SerializeField] private GameObject? dialogueBoxPanel;
@@ -48,6 +52,7 @@ namespace Chubiki.UnityBridge
         private ChubikNPC2D? _activeNpc;
         private bool _isQuickLineMode;
         private bool _waitingForLinearAdvance;
+        private bool _challengeMovementLocked;
         private GameRecord? _pendingVictoryRecord;
 
         private void Awake()
@@ -55,9 +60,76 @@ namespace Chubiki.UnityBridge
             string dialoguesDir = Path.Combine(Application.streamingAssetsPath, "Dialogues");
             string recordsPath = Path.Combine(Application.persistentDataPath, "records.txt");
             Engine = new GameEngine(dialoguesDir, recordsPath);
+            Engine.OnChubikOffended += HandleChubikOffended;
 
             if (choiceButton0 != null) choiceButton0.onClick.AddListener(() => SelectChoice(0));
             if (choiceButton1 != null) choiceButton1.onClick.AddListener(() => SelectChoice(1));
+
+            if (challengeController == null) challengeController = FindFirstObjectByType<ChubikChallenge2D>();
+            if (butterflyItem == null) butterflyItem = FindFirstObjectByType<ButterflyPickup2D>();
+            if (playerTransform == null && playerMovement != null) playerTransform = playerMovement.transform;
+            if (playerTransform == null)
+            {
+                GameObject? p = GameObject.FindGameObjectWithTag("Player");
+                if (p != null) playerTransform = p.transform;
+            }
+            if (allNpcs == null || allNpcs.Length == 0)
+            {
+                allNpcs = FindObjectsByType<ChubikNPC2D>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (Engine is not null)
+            {
+                Engine.OnChubikOffended -= HandleChubikOffended;
+            }
+        }
+
+        private void HandleChubikOffended(CharacterRole offendedRole)
+        {
+            if (challengeController != null)
+            {
+                challengeController.ResetAllChallenges();
+            }
+
+            SetChallengeMovementLock(false);
+
+            if (allNpcs != null)
+            {
+                for (int i = 0; i < allNpcs.Length; i++)
+                {
+                    ChubikNPC2D? npc = allNpcs[i];
+                    if (npc != null && npc.ChubikId.Equals(offendedRole.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        npc.MarkOffended();
+                        break;
+                    }
+                }
+            }
+
+            _activeNpc = null;
+            _activeCharacter = null;
+            _waitingForLinearAdvance = false;
+            IsDialogueOpen = false;
+            SetDialogueBoxVisible(false);
+
+            Engine?.SetActiveChubik(null);
+
+            if (Engine is not null && Engine.IsDefeat)
+            {
+                TriggerDefeatScreen();
+                return;
+            }
+
+            if (Engine is not null && Engine.IsVictory)
+            {
+                _pendingVictoryRecord = Engine.FinalizeVictoryRecord();
+                ShowQuestStatus($"Собрано {Engine.FoundCount}/4! Нажми [E / Пробел], чтобы увидеть итоги!");
+            }
+
+            ShowQuickDialogueLine(FormatSpeaker(offendedRole.Name), "Мне слишком обидно... Я ухожу и больше не вернусь.");
         }
 
         private void Start()
@@ -138,14 +210,18 @@ namespace Chubiki.UnityBridge
 
         public void SetDifficulty(DifficultyLevel level) => initialDifficulty = level;
 
-        public void ApplyChallengeMoodPenalty(int delta)
+        public void ApplyChallengeMoodPenalty(int delta, string? chubikId = null)
         {
             if (Engine is null)
             {
                 return;
             }
 
-            Engine.ApplyMoodChange(delta);
+            CharacterRole? target = !string.IsNullOrWhiteSpace(chubikId)
+                ? Engine.GetChubikByName(chubikId)
+                : Engine.ActiveChubik;
+
+            Engine.ApplyMoodChange(delta, target);
             if (Engine.IsDefeat)
             {
                 TriggerDefeatScreen();
@@ -160,6 +236,8 @@ namespace Chubiki.UnityBridge
             }
 
             string reason = Engine.GetDefeatReason() ?? "Ты обидел всех Чубиков, они больше не вернутся.";
+            if (challengeController != null) challengeController.ResetAllChallenges();
+            Engine.SetActiveChubik(null);
             Engine.StopSession();
 
             IsPaused = false;
@@ -169,6 +247,7 @@ namespace Chubiki.UnityBridge
             _pendingVictoryRecord = null;
             _isQuickLineMode = false;
             _waitingForLinearAdvance = false;
+            _challengeMovementLocked = false;
             IsDialogueOpen = false;
 
             SetMovementLocked(true);
@@ -195,6 +274,7 @@ namespace Chubiki.UnityBridge
 
             string cleanLogin = string.IsNullOrWhiteSpace(login) ? defaultPlayerName : login.Trim();
 
+            ResetWorldForNewSession();
             Engine.StartNewSession(cleanLogin, initialDifficulty);
             SetHudVisible(true);
             if (hud != null)
@@ -250,7 +330,7 @@ namespace Chubiki.UnityBridge
                 mainMenu.HidePauseMenu();
             }
 
-            if (!IsDialogueOpen)
+            if (!IsDialogueOpen && !_challengeMovementLocked)
             {
                 SetMovementLocked(false);
             }
@@ -260,12 +340,15 @@ namespace Chubiki.UnityBridge
         {
             IsPaused = false;
             Time.timeScale = 1f;
+            if (challengeController != null) challengeController.ResetAllChallenges();
+            Engine?.SetActiveChubik(null);
             Engine?.StopSession();
             _activeCharacter = null;
             _activeNpc = null;
             _pendingVictoryRecord = null;
             _isQuickLineMode = false;
             _waitingForLinearAdvance = false;
+            _challengeMovementLocked = false;
             IsDialogueOpen = false;
 
             SetDialogueBoxVisible(false);
@@ -338,7 +421,7 @@ namespace Chubiki.UnityBridge
                 return;
             }
 
-            SetMovementLocked(false);
+            SetMovementLocked(_challengeMovementLocked);
         }
 
         private void ShowVictoryScreen(GameRecord record)
@@ -351,7 +434,15 @@ namespace Chubiki.UnityBridge
 
             if (mainMenu != null)
             {
-                mainMenu.ShowVictoryMenu(record);
+                var (endingTitle, endingDesc) = Engine is not null
+                    ? Engine.GetEndingSummary()
+                    : ("ВСЕ ЧУБИКИ СОБРАНЫ!", "Все 4 Чубика снова вместе на экране регистрации!");
+                mainMenu.ShowVictoryMenu(
+                    record,
+                    endingTitle,
+                    endingDesc,
+                    Engine?.FoundCount ?? 4,
+                    Engine?.Chubiks);
             }
 
             if (flowchart != null)
@@ -375,6 +466,7 @@ namespace Chubiki.UnityBridge
 
             _activeNpc = npc;
             _activeCharacter = role;
+            Engine.SetActiveChubik(role);
             StartDialogueScene(role.DialogueFile);
         }
 
@@ -389,11 +481,51 @@ namespace Chubiki.UnityBridge
             if (role is not null && !role.IsFound)
             {
                 Engine.MarkCharacterFound(role);
+                Engine.SetActiveChubik(null);
 
                 if (Engine.IsVictory)
                 {
                     _pendingVictoryRecord = Engine.FinalizeVictoryRecord();
-                    ShowQuestStatus("Все 4 Чубика собраны! Нажми [E / Пробел], чтобы увидеть итоги!");
+                    string msg = Engine.FoundCount >= 4
+                        ? "Все 4 Чубика собраны! Нажми [E / Пробел], чтобы увидеть итоги!"
+                        : $"Собрано {Engine.FoundCount}/4! Нажми [E / Пробел], чтобы увидеть итоги!";
+                    ShowQuestStatus(msg);
+                }
+            }
+        }
+
+        private void ResetWorldForNewSession()
+        {
+            _challengeMovementLocked = false;
+
+            if (challengeController != null)
+            {
+                challengeController.ResetAllChallenges();
+            }
+
+            if (butterflyItem != null)
+            {
+                butterflyItem.ResetButterfly();
+            }
+
+            if (allNpcs != null)
+            {
+                for (int i = 0; i < allNpcs.Length; i++)
+                {
+                    if (allNpcs[i] != null)
+                    {
+                        allNpcs[i].ResetNpcState();
+                    }
+                }
+            }
+
+            if (playerTransform != null)
+            {
+                playerTransform.position = Vector3.zero;
+                Rigidbody2D? rb = playerTransform.GetComponent<Rigidbody2D>();
+                if (rb != null)
+                {
+                    rb.linearVelocity = Vector2.zero;
                 }
             }
         }
@@ -432,6 +564,7 @@ namespace Chubiki.UnityBridge
                 return;
             }
 
+            CharacterRole? currentRole = _activeCharacter;
             var (nextNode, choice, _, triggerChallenge, psychologyNote) = Engine.ResolveDialogueChoice(choiceIndex);
 
             if (!string.IsNullOrWhiteSpace(psychologyNote))
@@ -442,6 +575,12 @@ namespace Chubiki.UnityBridge
             if (Engine.IsDefeat)
             {
                 TriggerDefeatScreen();
+                return;
+            }
+
+            if (currentRole is not null && currentRole.IsOffended)
+            {
+                // HandleChubikOffended already closed the dialogue, ran the NPC off-map, and displayed their parting line
                 return;
             }
 
@@ -531,7 +670,7 @@ namespace Chubiki.UnityBridge
             _waitingForLinearAdvance = false;
             IsDialogueOpen = false;
             SetDialogueBoxVisible(false);
-            SetMovementLocked(false);
+            SetMovementLocked(_challengeMovementLocked);
         }
 
         private void SetHudVisible(bool visible)
@@ -577,6 +716,12 @@ namespace Chubiki.UnityBridge
                 "narrator" => "Рассказчик",
                 _ => speaker
             };
+
+        public void SetChallengeMovementLock(bool locked)
+        {
+            _challengeMovementLocked = locked;
+            SetMovementLocked(locked || IsDialogueOpen || IsPaused);
+        }
 
         private void SetMovementLocked(bool locked)
         {

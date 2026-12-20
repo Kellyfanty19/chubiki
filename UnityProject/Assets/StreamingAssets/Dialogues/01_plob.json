@@ -11,17 +11,17 @@
       "choices": [
         {
           "text": "Вернись ка на своё место, без тебя сайт не такой красивый.",
-          "nextNodeId": "plob_stubborn",
+          "nextNodeId": "plob_refused_wall",
           "gracefulNextNodeId": "plob_butterfly_story",
           "isNegative": true,
-          "moodDelta": -15,
-          "triggerChallengeId": "PlobWall"
+          "moodDelta": -20,
+          "triggerChallengeId": null
         },
         {
           "text": "Что случилось, почему ты ушёл?",
           "nextNodeId": "plob_butterfly_story",
           "persuadeNextNodeId": "plob_persuade",
-          "persuadeMoodDelta": -12,
+          "persuadeMoodDelta": -15,
           "isNegative": false,
           "moodDelta": 5,
           "triggerChallengeId": null
@@ -29,18 +29,26 @@
       ]
     },
     {
-      "id": "plob_stubborn",
+      "id": "plob_refused_wall",
       "speaker": "Plob",
-      "text": "Я никуда не пойду, пока не разберёмся.",
-      "hint": "Спроси Плоба по-доброму, почему он ушёл.",
+      "text": "Мне неприятно",
+      "hint": "Пообещай Плобу принести бабочку или откажи — тогда он перекроет дорогу копиями.",
       "moodDelta": 0,
       "choices": [
         {
-          "text": "Что случилось, почему ты ушёл?",
-          "nextNodeId": "plob_butterfly_story",
+          "text": "Я принесу тебе бабочку, дай время",
+          "nextNodeId": null,
           "isNegative": false,
           "moodDelta": 5,
-          "triggerChallengeId": null
+          "triggerChallengeId": "PlobCancelWall"
+        },
+        {
+          "text": "Мне незачем этого делать",
+          "nextNodeId": null,
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -35,
+          "triggerChallengeId": "PlobWall"
         }
       ]
     },
@@ -59,11 +67,11 @@
           "triggerChallengeId": null
         },
         {
-          "text": "Хватит упрямиться, пойдём обратно.",
-          "nextNodeId": "plob_stubborn",
-          "gracefulNextNodeId": "plob_butterfly_story",
+          "text": "Хватит упрямиться, просто вернись на место.",
+          "nextNodeId": "plob_refused_wall",
           "isNegative": true,
-          "moodDelta": -15,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -25,
           "triggerChallengeId": null
         }
       ]
@@ -79,9 +87,17 @@
           "text": "Я поищу бабочку на цветке и принесу тебе!",
           "nextNodeId": null,
           "persuadeNextNodeId": "plob_butterfly_persuade",
-          "persuadeMoodDelta": -10,
+          "persuadeMoodDelta": -12,
           "isNegative": false,
           "moodDelta": 10,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Мне некогда искать бабочку, возвращайся сам!",
+          "nextNodeId": "plob_refused_wall",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -25,
           "triggerChallengeId": null
         }
       ]
@@ -98,6 +114,14 @@
           "nextNodeId": null,
           "isNegative": false,
           "moodDelta": 5,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Ну и сиди тут без бабочки, я ухожу.",
+          "nextNodeId": "plob_refused_wall",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -30,
           "triggerChallengeId": null
         }
       ]

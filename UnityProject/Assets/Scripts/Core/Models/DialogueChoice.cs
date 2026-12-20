@@ -15,6 +15,7 @@ namespace Chubiki.Models
         public string? TriggerChallengeId { get; set; }
 
         public bool IsNegative { get; set; }
+        public bool CanBeForgivenOnEasy { get; set; } = true;
         public string? GracefulNextNodeId { get; set; }
         public string? PersuadeNextNodeId { get; set; }
         public int PersuadeMoodDelta { get; set; } = -12;

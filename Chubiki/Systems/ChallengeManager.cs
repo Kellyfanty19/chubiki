@@ -18,8 +18,9 @@ namespace Chubiki.Systems
             challengeId switch
             {
                 "PlobWall" => RunPlobWall(character, difficulty, prompt),
+                "PlobCancelWall" => new ChallengeOutcome(true, 0, "Ты пообещал Плобу принести бабочку."),
                 "BlimGaze" => RunBlimGaze(character, difficulty, prompt),
-                "NanoEscort" => RunNanoEscort(character, difficulty, prompt),
+                "NanoEscort" or "NanoRunAway" => RunNanoEscort(character, difficulty, prompt),
                 "DapHills" => RunDapHills(character, difficulty, prompt),
                 _ => throw new ChubikiGameException($"Неизвестное испытание: «{challengeId}».")
             };

@@ -55,10 +55,18 @@ namespace Chubiki.UnityBridge
 
         private bool _playerInRange;
         private bool _isMovingToRegistration;
+        private bool _isRunningOffMap;
+        private Vector3 _runOffDir = Vector3.right;
         private bool _pendingNanoRunAway;
+        private bool _plobWallPending;
+        private Vector3 _initialPosition;
+        private Vector3 _initialScale = Vector3.one;
 
         private void Awake()
         {
+            _initialPosition = transform.position;
+            _initialScale = transform.localScale;
+
             if (playerTransform == null)
             {
                 GameObject? p = GameObject.FindGameObjectWithTag("Player");
@@ -84,6 +92,22 @@ namespace Chubiki.UnityBridge
 
         private void Update()
         {
+            if (_isRunningOffMap)
+            {
+                transform.position += _runOffDir * (10f * Time.deltaTime);
+                if (transform.position.magnitude > 28f)
+                {
+                    _isRunningOffMap = false;
+                    gameObject.SetActive(false);
+                }
+                return;
+            }
+
+            if (CurrentQuestState == QuestState.Offended)
+            {
+                return;
+            }
+
             // Distance-based proximity check guarantees [E] works reliably even alongside solid body collisions
             if (playerTransform != null)
             {
@@ -124,6 +148,11 @@ namespace Chubiki.UnityBridge
 
         private void EnterInteractionRange()
         {
+            if (CurrentQuestState == QuestState.Offended)
+            {
+                return;
+            }
+
             _playerInRange = true;
             ShowInteractPrompt();
         }
@@ -147,6 +176,10 @@ namespace Chubiki.UnityBridge
             switch (CurrentQuestState)
             {
                 case QuestState.NotStarted:
+                    if (chubikId.Equals("Plob", StringComparison.OrdinalIgnoreCase) && challengeController != null)
+                    {
+                        challengeController.ClearPlobWall();
+                    }
                     storyController.StartCharacterEncounter(this);
                     break;
 
@@ -168,7 +201,7 @@ namespace Chubiki.UnityBridge
                     {
                         string reminder = chubikId.ToLowerInvariant() switch
                         {
-                            "blim" => "Смотри на стрелку над Блимом и нажми ту же стрелку/WASD!",
+                            "blim" => "Попадай в стрелки над Блимом (WASD / стрелки), когда они доходят до верхнего ряда!",
                             "nano" => "Иди рядом с Нано и доведи его до точки сбора у регистрации!",
                             "dap" => "Подойди к оранжевому холму на пути Дапа и нажми [E] или [Пробел]!",
                             _ => $"Выполни задание для {displayName}!"
@@ -191,6 +224,18 @@ namespace Chubiki.UnityBridge
         {
             if (CurrentQuestState == QuestState.NotStarted)
             {
+                if (chubikId.Equals("Plob", StringComparison.OrdinalIgnoreCase) && _plobWallPending)
+                {
+                    _plobWallPending = false;
+                    if (challengeController != null)
+                    {
+                        challengeController.SpawnPlobWall();
+                    }
+
+                    // Keep QuestState.NotStarted so the player navigates around the monoliths and talks to Plob again
+                    return;
+                }
+
                 CurrentQuestState = QuestState.Active;
                 Debug.Log($"[Quest] {displayName}: NotStarted -> Active ({questTitle})");
 
@@ -274,12 +319,67 @@ namespace Chubiki.UnityBridge
             IsReturned = !_isMovingToRegistration;
         }
 
+        public void MarkOffended()
+        {
+            CurrentQuestState = QuestState.Offended;
+            IsReturned = false;
+            _isMovingToRegistration = false;
+            _playerInRange = false;
+            _pendingNanoRunAway = false;
+            _plobWallPending = false;
+            SetSolidColliderEnabled(false);
+
+            if (indicatorArrow != null)
+            {
+                indicatorArrow.SetActive(false);
+            }
+
+            Vector3 outward = transform.position;
+            outward.z = 0f;
+            if (outward.sqrMagnitude < 0.001f)
+            {
+                outward = Vector3.right;
+            }
+
+            _runOffDir = outward.normalized;
+            _isRunningOffMap = true;
+        }
+
+        public void ResetNpcState()
+        {
+            gameObject.SetActive(true);
+            transform.position = _initialPosition;
+            transform.localScale = _initialScale;
+            CurrentQuestState = QuestState.NotStarted;
+            IsReturned = false;
+            _isMovingToRegistration = false;
+            _isRunningOffMap = false;
+            _playerInRange = false;
+            _pendingNanoRunAway = false;
+            _plobWallPending = false;
+            SetSolidColliderEnabled(true);
+
+            if (indicatorArrow != null)
+            {
+                indicatorArrow.SetActive(false);
+            }
+        }
+
         public void StartSpatialChallenge(string challengeId, Action<bool, int> onCompleted)
         {
-            if (challengeId == "PlobWall" && challengeController != null)
+            if (challengeId == "PlobWall")
             {
-                challengeController.SpawnPlobWall();
-                Debug.Log($"[ChubikNPC2D:{chubikId}] Spawned 2D PlobWall via ChubikChallenge2D.");
+                // Defer monolith spawning until the player reads Plob's hurt line and closes the dialogue
+                _plobWallPending = true;
+                Debug.Log($"[ChubikNPC2D:{chubikId}] Queued dynamic PlobWall monoliths.");
+                onCompleted?.Invoke(true, 0);
+                return;
+            }
+
+            if (challengeId == "PlobCancelWall")
+            {
+                _plobWallPending = false;
+                Debug.Log($"[ChubikNPC2D:{chubikId}] Cancelled PlobWall — player promised the butterfly.");
                 onCompleted?.Invoke(true, 0);
                 return;
             }

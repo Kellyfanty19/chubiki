@@ -6,6 +6,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using Chubiki.Models;
+using Chubiki.Systems;
 
 namespace Chubiki.UnityBridge
 {
@@ -30,7 +31,9 @@ namespace Chubiki.UnityBridge
         [SerializeField] private GameObject? defeatPanel;
 
         [Header("Victory & Defeat Panel Text")]
+        [SerializeField] private TMP_Text? victoryTitleText;
         [SerializeField] private TMP_Text? victoryStatsText;
+        [SerializeField] private Transform? victoryChubiksGroup;
         [SerializeField] private TMP_Text? defeatReasonText;
 
         [Header("Intro Chubiks (UI RectTransform)")]
@@ -60,6 +63,7 @@ namespace Chubiki.UnityBridge
         [SerializeField] private TMP_Text? passwordDisplayText;
         [SerializeField] private TMP_Text? loginErrorText;
         [SerializeField] private Button? continueButton;
+        [SerializeField] private Button? skipIntroButton;
         [SerializeField] private float autoPasswordCharDelay = 0.06f;
 
         private Vector2 _plobStart;
@@ -70,6 +74,7 @@ namespace Chubiki.UnityBridge
 
         private Coroutine? _activeIntroRoutine;
         private bool _isSubmittingLogin;
+        private bool _isIntroPlaying;
         private GameObject? _returnPanelAfterSaves;
 
         public bool IsPauseMenuOpen => pauseMenuPanel != null && pauseMenuPanel.activeSelf;
@@ -83,6 +88,17 @@ namespace Chubiki.UnityBridge
             if (loginInput != null)
             {
                 loginInput.onSubmit.AddListener(_ => OnConfirmLoginClicked());
+            }
+        }
+
+        private void Update()
+        {
+            if (_isIntroPlaying && !_isSubmittingLogin)
+            {
+                if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Escape))
+                {
+                    OnSkipIntroClicked();
+                }
             }
         }
 
@@ -120,26 +136,100 @@ namespace Chubiki.UnityBridge
             HideAllPanels();
         }
 
-        public void ShowVictoryMenu(GameRecord record)
+        public void ShowVictoryMenu(
+            GameRecord record,
+            string endingTitle = "ВСЕ ЧУБИКИ СОБРАНЫ!",
+            string endingDescription = "Все 4 Чубика снова вместе на экране регистрации!",
+            int foundCount = 4,
+            IReadOnlyList<CharacterRole>? chubiks = null)
         {
             Time.timeScale = 1f;
             StopActiveIntroRoutine();
             _isSubmittingLogin = false;
             _returnPanelAfterSaves = victoryPanel;
 
-            if (victoryStatsText != null)
+            if (victoryTitleText == null && victoryPanel != null)
             {
-                int totalSec = Mathf.FloorToInt((float)record.TimeSeconds);
-                int mins = totalSec / 60;
-                int secs = totalSec % 60;
-                victoryStatsText.text =
-                    $"Игрок: {record.PlayerName}\n" +
-                    $"Время прохождения: {mins:00}:{secs:00} ({record.TimeSeconds:F1} сек.)\n" +
-                    $"Итоговое настроение: {record.FinalMood}/100\n" +
-                    $"Сложность: {record.Difficulty}";
+                Transform? titleTr = victoryPanel.transform.Find("TitleText");
+                if (titleTr != null) victoryTitleText = titleTr.GetComponent<TMP_Text>();
             }
 
+            if (victoryChubiksGroup == null && victoryPanel != null)
+            {
+                victoryChubiksGroup = victoryPanel.transform.Find("VictoryChubiksGroup");
+            }
+
+            if (victoryTitleText != null)
+            {
+                victoryTitleText.text = endingTitle;
+            }
+
+            if (victoryStatsText != null)
+            {
+                var statsRt = victoryStatsText.GetComponent<RectTransform>();
+                if (statsRt != null)
+                {
+                    statsRt.anchoredPosition = new Vector2(0f, -45f);
+                    statsRt.sizeDelta = new Vector2(820f, 175f);
+                }
+
+                victoryStatsText.fontSize = 24f;
+                victoryStatsText.text =
+                    $"{endingDescription}\n\n" +
+                    $"Игрок: {record.PlayerName} | Время: {TimeFormatter.FormatDuration(record.TimeSeconds)}\n" +
+                    $"Собрано: {foundCount}/4 | Сложность: {record.Difficulty}";
+            }
+
+            UpdateVictoryChubiksGroup(foundCount, chubiks);
             SetActivePanel(victoryPanel);
+        }
+
+        private void UpdateVictoryChubiksGroup(int foundCount, IReadOnlyList<CharacterRole>? chubiks)
+        {
+            if (victoryChubiksGroup == null)
+            {
+                return;
+            }
+
+            string[] ids = { "Plob", "Blim", "Nano", "Dap" };
+            Vector2[] defaultPositions =
+            {
+                new Vector2(-150f, 0f),
+                new Vector2(-50f, 6f),
+                new Vector2(50f, 6f),
+                new Vector2(150f, 0f)
+            };
+
+            for (int i = 0; i < ids.Length; i++)
+            {
+                Transform? child = victoryChubiksGroup.Find(ids[i]);
+                if (child == null)
+                {
+                    continue;
+                }
+
+                bool visible = true;
+                if (chubiks != null)
+                {
+                    for (int j = 0; j < chubiks.Count; j++)
+                    {
+                        if (chubiks[j].Name.Equals(ids[i], System.StringComparison.OrdinalIgnoreCase))
+                        {
+                            visible = chubiks[j].IsFound;
+                            break;
+                        }
+                    }
+                }
+
+                child.gameObject.SetActive(visible);
+                var rt = child.GetComponent<RectTransform>();
+                if (rt != null && visible)
+                {
+                    rt.anchoredPosition = foundCount == 1
+                        ? new Vector2(0f, 6f)
+                        : defaultPositions[i];
+                }
+            }
         }
 
         public void ShowDefeatMenu(string reason)
@@ -299,10 +389,41 @@ namespace Chubiki.UnityBridge
             if (heroLineText != null) heroLineText.text = string.Empty;
             if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
             if (continueButton != null) continueButton.interactable = false;
+            if (skipIntroButton != null) skipIntroButton.gameObject.SetActive(true);
+        }
+
+        public void OnSkipIntroClicked()
+        {
+            if (!_isIntroPlaying && (loginCard == null || loginCard.activeSelf))
+            {
+                return;
+            }
+
+            StopActiveIntroRoutine();
+            _isIntroPlaying = false;
+
+            if (plob != null) plob.anchoredPosition = _plobStart + plobScatterOffset;
+            if (blim != null) blim.anchoredPosition = _blimStart + blimScatterOffset;
+            if (nano != null) nano.anchoredPosition = _nanoStart + nanoScatterOffset;
+            if (dap != null) dap.anchoredPosition = _dapStart + dapScatterOffset;
+
+            if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
+            if (heroLineText != null) heroLineText.text = string.Empty;
+            if (skipIntroButton != null) skipIntroButton.gameObject.SetActive(false);
+
+            if (loginCard != null) loginCard.SetActive(true);
+            if (loginInput != null)
+            {
+                loginInput.interactable = true;
+                loginInput.ActivateInputField();
+            }
+
+            if (continueButton != null) continueButton.interactable = true;
         }
 
         private IEnumerator PlayIntroSequenceRoutine()
         {
+            _isIntroPlaying = true;
             yield return new WaitForSeconds(preScatterPause);
 
             if (plob != null || blim != null || nano != null || dap != null)
@@ -330,6 +451,8 @@ namespace Chubiki.UnityBridge
                 if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
             }
 
+            _isIntroPlaying = false;
+            if (skipIntroButton != null) skipIntroButton.gameObject.SetActive(false);
             if (loginCard != null) loginCard.SetActive(true);
             if (loginInput != null)
             {
@@ -392,7 +515,7 @@ namespace Chubiki.UnityBridge
             for (int i = 0; i < records.Count; i++)
             {
                 GameRecord r = records[i];
-                sb.AppendLine($"{i + 1}. {r.PlayerName} — {r.TimeSeconds:F1}с | Настроение: {r.FinalMood} | {r.Difficulty}");
+                sb.AppendLine($"{i + 1}. {r.PlayerName} — {TimeFormatter.FormatDuration(r.TimeSeconds)} | Настроение: {r.FinalMood} | {r.Difficulty}");
             }
 
             savesListText.text = sb.ToString();
@@ -418,6 +541,7 @@ namespace Chubiki.UnityBridge
 
         private void StopActiveIntroRoutine()
         {
+            _isIntroPlaying = false;
             if (_activeIntroRoutine != null)
             {
                 StopCoroutine(_activeIntroRoutine);

@@ -11,10 +11,10 @@
       "choices": [
         {
           "text": "Они не специально, вернись пожалуйста на место",
-          "nextNodeId": "blim_gaze",
+          "nextNodeId": "blim_offended",
           "gracefulNextNodeId": "blim_gaze",
           "isNegative": true,
-          "moodDelta": -15,
+          "moodDelta": -20,
           "triggerChallengeId": "BlimGaze"
         },
         {
@@ -44,10 +44,35 @@
         },
         {
           "text": "Ну хватит обижаться, идём.",
-          "nextNodeId": "blim_gaze",
+          "nextNodeId": "blim_offended",
           "gracefulNextNodeId": "blim_gaze",
           "isNegative": true,
-          "moodDelta": -15,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -30,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "blim_offended",
+      "speaker": "Blim",
+      "text": "Опять ты меня перебиваешь и не слушаешь! Тебе вообще всё равно на меня?",
+      "hint": "Если продолжить грубить Блиму, он окончательно обидится (настроение 0).",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Прости, я тебя слушаю. Покажи, куда смотреть.",
+          "nextNodeId": "blim_gaze",
+          "isNegative": false,
+          "moodDelta": 5,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Да, некогда с тобой возиться, просто идём уже.",
+          "nextNodeId": "blim_gaze",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -45,
           "triggerChallengeId": null
         }
       ]

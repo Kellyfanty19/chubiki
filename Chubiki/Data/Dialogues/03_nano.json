@@ -32,7 +32,7 @@
           "nextNodeId": "nano_persuade",
           "gracefulNextNodeId": null,
           "isNegative": true,
-          "moodDelta": -15,
+          "moodDelta": -20,
           "triggerChallengeId": "NanoRunAway"
         }
       ]
@@ -52,10 +52,35 @@
           "triggerChallengeId": "NanoEscort"
         },
         {
-          "text": "Стой на месте и не бегай.",
+          "text": "Стой на месте и не бегай, ты только мешаешь.",
+          "nextNodeId": "nano_offended",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -25,
+          "triggerChallengeId": "NanoRunAway"
+        }
+      ]
+    },
+    {
+      "id": "nano_offended",
+      "speaker": "Nano",
+      "text": "Мешаю?! Ну тогда сам меня догоняй, если такой умный!",
+      "hint": "Осторожно: ещё один резкий упрёк окончательно обидит Нано.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Ладно, прости, погнали вместе!",
+          "nextNodeId": null,
+          "isNegative": false,
+          "moodDelta": 5,
+          "triggerChallengeId": "NanoEscort"
+        },
+        {
+          "text": "Не до шуток, ты всех подводишь, быстро на место!",
           "nextNodeId": null,
           "isNegative": true,
-          "moodDelta": -15,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -35,
           "triggerChallengeId": "NanoRunAway"
         }
       ]

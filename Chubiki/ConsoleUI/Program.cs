@@ -128,12 +128,20 @@ namespace Chubiki.ConsoleUI
                 }
 
                 CharacterRole selected = engine.Chubiks[choice - 1];
-                if (!selected.IsFound)
+                if (!selected.IsResolved)
                 {
                     return selected;
                 }
 
-                Console.WriteLine($"\n{selected.Name} уже вернулся на своё место! Выберите другого Чубика.");
+                if (selected.IsOffended)
+                {
+                    Console.WriteLine($"\n{selected.Name} обиделся и ушёл навсегда! Выберите другого Чубика.");
+                }
+                else
+                {
+                    Console.WriteLine($"\n{selected.Name} уже вернулся на своё место! Выберите другого Чубика.");
+                }
+
                 InputValidator.WaitForContinue();
             }
         }
@@ -144,6 +152,13 @@ namespace Chubiki.ConsoleUI
             CharacterRole character)
         {
             bool completed = PlayDialogueScene(engine, renderer, character.DialogueFile, character);
+
+            if (character.IsOffended)
+            {
+                Console.WriteLine($"\n  {character.Name} обиделся и ушёл...");
+                InputValidator.WaitForContinue();
+                return false;
+            }
 
             if (completed && !engine.IsDefeat)
             {
@@ -160,6 +175,7 @@ namespace Chubiki.ConsoleUI
             string sceneFileName,
             CharacterRole? activeCharacter)
         {
+            engine.SetActiveChubik(activeCharacter);
             DialogueNode? node = engine.DialogueManager.LoadScene(sceneFileName);
 
             while (node is not null && !engine.IsDefeat)
@@ -194,6 +210,7 @@ namespace Chubiki.ConsoleUI
 
                     if (engine.IsDefeat)
                     {
+                        engine.SetActiveChubik(null);
                         return false;
                     }
 
@@ -202,6 +219,7 @@ namespace Chubiki.ConsoleUI
                         bool passed = RunCharacterChallenge(engine, renderer, choice.TriggerChallengeId, activeCharacter);
                         if (!passed)
                         {
+                            engine.SetActiveChubik(null);
                             return false;
                         }
                     }
@@ -215,7 +233,9 @@ namespace Chubiki.ConsoleUI
                 }
             }
 
-            return !engine.IsDefeat;
+            bool result = !engine.IsDefeat;
+            engine.SetActiveChubik(null);
+            return result;
         }
 
         private static bool RunCharacterChallenge(
@@ -242,7 +262,13 @@ namespace Chubiki.ConsoleUI
         {
             if (engine.IsVictory)
             {
-                PlayDialogueScene(engine, renderer, "05_outro.json", activeCharacter: null);
+                if (engine.FoundCount >= 4)
+                {
+                    PlayDialogueScene(engine, renderer, "05_outro.json", activeCharacter: null);
+                }
+
+                var (endingTitle, endingDesc) = engine.GetEndingSummary();
+                Console.WriteLine($"\n=== {endingTitle} ===\n{endingDesc}");
                 GameRecord saved = engine.FinalizeVictoryRecord();
                 List<GameRecord> topRecords = engine.RecordManager.LoadTopRecords();
                 renderer.ShowVictoryScreen(saved, topRecords);

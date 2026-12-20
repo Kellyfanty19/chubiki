@@ -23,7 +23,7 @@ namespace Chubiki.UnityBridge
         public bool IsDelivered { get; private set; }
 
         private Vector3 _homePosition;
-        private Vector3 _deliveredAnchor;
+        private Transform? _deliveredTarget;
         private bool _playerInRange;
 
         private void Awake()
@@ -41,8 +41,13 @@ namespace Chubiki.UnityBridge
         {
             if (IsDelivered)
             {
-                float hoverY = Mathf.Sin(Time.time * 3f) * 0.12f;
-                transform.position = _deliveredAnchor + new Vector3(0f, hoverY, 0f);
+                if (_deliveredTarget != null)
+                {
+                    float hoverY = Mathf.Sin(Time.time * 3f) * 0.12f;
+                    Vector3 targetPos = _deliveredTarget.position + new Vector3(0.9f, 0.6f + hoverY, 0f);
+                    float t = 1f - Mathf.Exp(-followSpeed * Time.deltaTime);
+                    transform.position = Vector3.Lerp(transform.position, targetPos, t);
+                }
                 return;
             }
 
@@ -108,9 +113,19 @@ namespace Chubiki.UnityBridge
 
             IsPickedUp = false;
             IsDelivered = true;
-            _deliveredAnchor = target.position + new Vector3(0.9f, 0.6f, 0f);
-            transform.position = _deliveredAnchor;
+            _deliveredTarget = target;
+            transform.position = target.position + new Vector3(0.9f, 0.6f, 0f);
+        }
+
+        public void ResetButterfly()
+        {
+            IsPickedUp = false;
+            IsDelivered = false;
+            _deliveredTarget = null;
+            _playerInRange = false;
+            transform.position = _homePosition;
         }
     }
 }
 #endif
+

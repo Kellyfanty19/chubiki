@@ -870,9 +870,9 @@ namespace Chubiki.UnityEditorTools
                 }
             }
 
-            Button easyBtn = EnsureWideButton("Btn_Easy", diffPanel.transform, "Easy — мягкие уговоры 50/50", new Vector2(0f, 70f));
-            Button medBtn = EnsureWideButton("Btn_Medium", diffPanel.transform, "Medium — честные последствия", new Vector2(0f, -5f));
-            Button hardBtn = EnsureWideButton("Btn_Hard", diffPanel.transform, "Hard — сложная психология", new Vector2(0f, -80f));
+            Button easyBtn = EnsureWideButton("Btn_Easy", diffPanel.transform, "Easy", new Vector2(0f, 70f));
+            Button medBtn = EnsureWideButton("Btn_Medium", diffPanel.transform, "Medium", new Vector2(0f, -5f));
+            Button hardBtn = EnsureWideButton("Btn_Hard", diffPanel.transform, "Hard", new Vector2(0f, -80f));
             Button diffBackBtn = EnsureButton("Btn_Back", diffPanel.transform, "Назад", new Vector2(0f, -165f));
 
             BindButton(easyBtn, menuCtrl.OnSelectEasyClicked);
@@ -1592,6 +1592,112 @@ namespace Chubiki.UnityEditorTools
             }
 
             return AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+        }
+
+        [MenuItem("Tools/Chubiki Setup/Apply Latest UI & Intro Polish")]
+        public static void ApplyLatestUiAndIntroPolish()
+        {
+            GameObject? canvasGo = GameObject.Find("Canvas");
+            if (canvasGo == null)
+            {
+                Debug.LogError("[ChubikiSetup] Не найден объект Canvas!");
+                return;
+            }
+
+            var menuCtrl = canvasGo.GetComponent<MainMenuController2D>();
+            Color hudPink = new Color(0.91f, 0.36f, 0.62f, 1f);
+
+            // 1. Shorten difficulty button labels to Easy / Medium / Hard
+            Transform? diffPanel = canvasGo.transform.Find("DifficultySelectPanel");
+            if (diffPanel != null)
+            {
+                SetButtonLabelAndSize(diffPanel.Find("Btn_Easy"), "Easy", new Vector2(280f, 56f));
+                SetButtonLabelAndSize(diffPanel.Find("Btn_Medium"), "Medium", new Vector2(280f, 56f));
+                SetButtonLabelAndSize(diffPanel.Find("Btn_Hard"), "Hard", new Vector2(280f, 56f));
+            }
+
+            // 2. Move PasswordDisplayText up ~1 cm (+38 px) and add Skip Intro button
+            Transform? introPanel = canvasGo.transform.Find("IntroRegistrationPanel");
+            if (introPanel != null)
+            {
+                RectTransform? loginRt = introPanel.Find("InputField (TMP)")?.GetComponent<RectTransform>();
+                RectTransform? passRt = introPanel.Find("PasswordDisplayText")?.GetComponent<RectTransform>();
+                if (passRt != null)
+                {
+                    Undo.RecordObject(passRt, "Move PasswordDisplayText Up ~1cm");
+                    float targetY = loginRt != null ? loginRt.anchoredPosition.y - 77f : -20f;
+                    passRt.anchoredPosition = new Vector2(passRt.anchoredPosition.x, targetY);
+                }
+
+                Button skipBtn = EnsureButton("Btn_SkipIntro", introPanel, "Пропустить [Space]", new Vector2(-28f, -28f));
+                var skipRt = skipBtn.GetComponent<RectTransform>();
+                if (skipRt != null)
+                {
+                    Undo.RecordObject(skipRt, "Anchor Skip Intro Button Top-Right");
+                    skipRt.anchorMin = new Vector2(1f, 1f);
+                    skipRt.anchorMax = new Vector2(1f, 1f);
+                    skipRt.pivot = new Vector2(1f, 1f);
+                    skipRt.anchoredPosition = new Vector2(-28f, -28f);
+                    skipRt.sizeDelta = new Vector2(250f, 46f);
+                }
+
+                var skipImg = skipBtn.GetComponent<Image>();
+                if (skipImg != null)
+                {
+                    Undo.RecordObject(skipImg, "Style Skip Intro Button");
+                    skipImg.color = new Color(1f, 0.96f, 0.98f, 0.95f);
+                }
+
+                TMP_Text? skipLabel = skipBtn.GetComponentInChildren<TMP_Text>(true);
+                if (skipLabel != null)
+                {
+                    Undo.RecordObject(skipLabel, "Style Skip Intro Label");
+                    skipLabel.text = "Пропустить [Space]";
+                    skipLabel.fontSize = 20f;
+                    skipLabel.color = hudPink;
+                    var labelRt = skipLabel.GetComponent<RectTransform>();
+                    if (labelRt != null) SetAnchoredRect(labelRt, Vector2.zero, Vector2.one);
+                }
+
+                if (menuCtrl != null)
+                {
+                    BindButton(skipBtn, menuCtrl.OnSkipIntroClicked);
+                    var menuSo = new SerializedObject(menuCtrl);
+                    SetObjRef(menuSo, "skipIntroButton", skipBtn);
+                    menuSo.ApplyModifiedProperties();
+                }
+            }
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log("[ChubikiSetup] Кнопки Easy/Medium/Hard, позиция авто-пароля и кнопка пропуска интро применены и сохранены!");
+        }
+
+        private static void SetButtonLabelAndSize(Transform? btnTr, string text, Vector2 size)
+        {
+            if (btnTr == null)
+            {
+                return;
+            }
+
+            var rt = btnTr.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                Undo.RecordObject(rt, $"Resize {btnTr.name}");
+                rt.sizeDelta = size;
+            }
+
+            TMP_Text? label = btnTr.GetComponentInChildren<TMP_Text>(true);
+            if (label != null)
+            {
+                Undo.RecordObject(label, $"Rename {btnTr.name} Label");
+                label.text = text;
+                var labelRt = label.GetComponent<RectTransform>();
+                if (labelRt != null)
+                {
+                    labelRt.sizeDelta = new Vector2(size.x - 20f, size.y - 8f);
+                }
+            }
         }
 
         [MenuItem("Tools/Chubiki Setup/Sync Natural NPC Final Lines")]

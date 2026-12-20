@@ -23,7 +23,7 @@
           "nextNodeId": "dap_persuade",
           "gracefulNextNodeId": null,
           "isNegative": true,
-          "moodDelta": -15,
+          "moodDelta": -25,
           "triggerChallengeId": "DapHills"
         }
       ]
@@ -43,10 +43,35 @@
           "triggerChallengeId": null
         },
         {
-          "text": "Просто пойдём уже.",
+          "text": "Они злятся, потому что ты всё испортил.",
+          "nextNodeId": "dap_offended",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -25,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "dap_offended",
+      "speaker": "Dap",
+      "text": "Правда?.. Я не хотел никому мешать... Может, мне вообще лучше остаться здесь одному?",
+      "hint": "Дапа легко ранить — поддержи его или доведёшь до слёз.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Нет, я пошутил! Вместе мы точно справимся, пойдём!",
+          "nextNodeId": null,
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": "DapHills"
+        },
+        {
+          "text": "Да, сиди тут один, раз такой бестолковый.",
           "nextNodeId": null,
           "isNegative": true,
-          "moodDelta": -15,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -35,
           "triggerChallengeId": null
         }
       ]

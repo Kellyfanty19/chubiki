@@ -13,6 +13,7 @@ namespace Chubiki.Models
         private string _color = "White";
         private string _location = "Белое пространство";
         private int _baseMoodBonus;
+        private int _mood = 65;
 
         public string Name
         {
@@ -39,6 +40,15 @@ namespace Chubiki.Models
             get => _baseMoodBonus;
             protected set => _baseMoodBonus = Math.Clamp(value, 0, 50);
         }
+
+        public int Mood
+        {
+            get => _mood;
+            set => _mood = Math.Clamp(value, 0, 100);
+        }
+
+        public bool IsOffended { get; set; }
+        public bool IsResolved => IsFound || IsOffended;
 
         public string DialogueFile { get; protected set; } = string.Empty;
         public string ChallengeId { get; protected set; } = string.Empty;
