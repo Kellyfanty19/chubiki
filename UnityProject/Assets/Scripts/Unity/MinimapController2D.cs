@@ -16,6 +16,7 @@ namespace Chubiki.UnityBridge
         [SerializeField] private RectTransform? playerDot;
 
         [Header("NPC World Targets")]
+        [SerializeField] private Transform? podiumWorld;
         [SerializeField] private Transform? plobWorld;
         [SerializeField] private Transform? nanoWorld;
         [SerializeField] private Transform? dapWorld;
@@ -23,6 +24,7 @@ namespace Chubiki.UnityBridge
         [SerializeField] private Transform? butterflyWorld;
 
         [Header("NPC Minimap Markers")]
+        [SerializeField] private RectTransform? podiumDot;
         [SerializeField] private RectTransform? plobDot;
         [SerializeField] private RectTransform? nanoDot;
         [SerializeField] private RectTransform? dapDot;
@@ -47,6 +49,7 @@ namespace Chubiki.UnityBridge
                 return;
             }
 
+            SyncMarker(podiumWorld, podiumDot, usableSize);
             SyncMarker(playerTransform, playerDot, usableSize);
             SyncMarker(plobWorld, plobDot, usableSize);
             SyncMarker(nanoWorld, nanoDot, usableSize);

@@ -20,18 +20,42 @@
       "choices": [
         {
           "text": "Пойдём рядом со мной, я доведу тебя до компании",
-          "nextNodeId": null,
+          "nextNodeId": "nano_race_offer",
           "persuadeNextNodeId": "nano_persuade",
           "persuadeMoodDelta": -12,
           "isNegative": false,
           "moodDelta": 5,
-          "triggerChallengeId": "NanoEscort"
+          "triggerChallengeId": null
         },
         {
           "text": "Зачем вообще было убегать так далеко?",
           "nextNodeId": "nano_persuade",
           "gracefulNextNodeId": null,
           "isNegative": true,
+          "moodDelta": -20,
+          "triggerChallengeId": "NanoRunAway"
+        }
+      ]
+    },
+    {
+      "id": "nano_race_offer",
+      "speaker": "Nano",
+      "text": "О, с тобой не скучно! Только чур не отставай — я буду идти впереди, но буду оглядываться. Готов проверить, кто быстрее дойдёт до регистрации?",
+      "hint": "Поддержи игру Нано — и он спокойно пойдёт рядом до компании.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Конечно! Идём вместе, держимся рядом.",
+          "nextNodeId": null,
+          "isNegative": false,
+          "moodDelta": 5,
+          "triggerChallengeId": "NanoEscort"
+        },
+        {
+          "text": "Никаких гонок, просто иди куда говорят.",
+          "nextNodeId": "nano_persuade",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
           "moodDelta": -20,
           "triggerChallengeId": "NanoRunAway"
         }

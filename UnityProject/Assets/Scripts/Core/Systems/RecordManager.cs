@@ -11,16 +11,17 @@ namespace Chubiki.Systems
     /// Persists and loads top-5 completion records in records.txt (R7, R8).
     /// Works identically with AppContext.BaseDirectory (.NET) and Application.persistentDataPath (Unity).
     /// </summary>
-    public class RecordManager
+    public class RecordManager : IRecordRepository
     {
-        private const int MaxRecords = 5;
+        private const int DefaultMaxRecords = 5;
         private readonly string _recordsFilePath;
 
         public RecordManager(string recordsFilePath) =>
             _recordsFilePath = recordsFilePath;
 
-        public List<GameRecord> LoadTopRecords()
+        public List<GameRecord> LoadTopRecords(int limit = DefaultMaxRecords)
         {
+            int takeCount = limit <= 0 ? DefaultMaxRecords : limit;
             if (!File.Exists(_recordsFilePath))
             {
                 return new List<GameRecord>();
@@ -40,7 +41,7 @@ namespace Chubiki.Systems
                 return records
                     .OrderBy(r => r.TimeSeconds)
                     .ThenByDescending(r => r.FinalMood)
-                    .Take(MaxRecords)
+                    .Take(takeCount)
                     .ToList();
             }
             catch (ChubikiGameException)
@@ -69,7 +70,7 @@ namespace Chubiki.Systems
                 List<GameRecord> topFive = records
                     .OrderBy(r => r.TimeSeconds)
                     .ThenByDescending(r => r.FinalMood)
-                    .Take(MaxRecords)
+                    .Take(DefaultMaxRecords)
                     .ToList();
 
                 File.WriteAllLines(_recordsFilePath, topFive.Select(r => r.ToFileLine()));

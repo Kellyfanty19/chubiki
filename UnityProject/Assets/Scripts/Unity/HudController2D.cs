@@ -27,12 +27,52 @@ namespace Chubiki.UnityBridge
         [SerializeField] private GameObject? minimapPanel;
 
         private GameEngine? _engine;
+        private bool _hudVisible;
+        private bool _isChallengeFocusMode;
+        private bool _hintStyleCached;
+        private float _defaultHintFontSize = 22f;
+        private FontStyles _defaultHintFontStyle = FontStyles.Normal;
 
         public void SetVisible(bool visible)
         {
+            _hudVisible = visible;
             if (topLeftPanel != null) topLeftPanel.SetActive(visible);
             if (topRightPanel != null) topRightPanel.SetActive(visible);
-            if (minimapPanel != null) minimapPanel.SetActive(visible);
+            if (minimapPanel != null) minimapPanel.SetActive(visible && !_isChallengeFocusMode);
+
+            if (!visible)
+            {
+                SetChallengeFocusMode(false);
+            }
+        }
+
+        public void SetChallengeFocusMode(bool active, bool hideMinimap = false)
+        {
+            if (!_hintStyleCached && hintText != null)
+            {
+                _defaultHintFontSize = hintText.fontSize;
+                _defaultHintFontStyle = hintText.fontStyle;
+                _hintStyleCached = true;
+            }
+
+            _isChallengeFocusMode = active;
+
+            if (moodSlider != null) moodSlider.gameObject.SetActive(!active);
+            if (moodLabelText != null) moodLabelText.gameObject.SetActive(!active);
+            if (progressText != null) progressText.gameObject.SetActive(!active);
+
+            if (minimapPanel != null && _hudVisible)
+            {
+                minimapPanel.SetActive(!active || !hideMinimap);
+            }
+
+            if (hintText != null && _hintStyleCached)
+            {
+                hintText.fontSize = active
+                    ? Mathf.Max(_defaultHintFontSize + 4f, 26f)
+                    : _defaultHintFontSize;
+                hintText.fontStyle = active ? FontStyles.Bold : _defaultHintFontStyle;
+            }
         }
 
         public void Bind(GameEngine engine)

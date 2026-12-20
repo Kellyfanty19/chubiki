@@ -35,6 +35,24 @@ namespace Chubiki.UnityBridge
             float t = 1f - Mathf.Exp(-smoothSpeed * Time.deltaTime);
             transform.position = Vector3.Lerp(transform.position, desired, t);
         }
+
+        public void SnapToTarget()
+        {
+            if (target == null)
+            {
+                return;
+            }
+
+            Vector3 desired = target.position + offset;
+            if (clampToBounds)
+            {
+                desired.x = Mathf.Clamp(desired.x, minBounds.x, maxBounds.x);
+                desired.y = Mathf.Clamp(desired.y, minBounds.y, maxBounds.y);
+            }
+
+            desired.z = offset.z;
+            transform.position = desired;
+        }
     }
 }
 #endif

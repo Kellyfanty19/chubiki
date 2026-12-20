@@ -33,6 +33,7 @@ namespace Chubiki.Models
             set => _finalMood = Math.Clamp(value, 0, 100);
         }
 
+        public int? UserId { get; set; }
         public DifficultyLevel Difficulty { get; set; }
         public DateTime Date { get; set; }
 
@@ -41,13 +42,15 @@ namespace Chubiki.Models
             double timeSeconds,
             int finalMood,
             DifficultyLevel difficulty,
-            DateTime date)
+            DateTime date,
+            int? userId = null)
         {
             PlayerName = playerName;
             TimeSeconds = timeSeconds;
             FinalMood = finalMood;
             Difficulty = difficulty;
             Date = date;
+            UserId = userId;
         }
 
         public string ToFileLine() =>

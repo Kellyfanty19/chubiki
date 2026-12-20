@@ -58,26 +58,51 @@ namespace Chubiki.UnityEditorTools
                 return;
             }
 
-            try
+            Exception? lastError = null;
+            for (int attempt = 0; attempt < 3; attempt++)
             {
-                _listener = new HttpListener();
-                _listener.Prefixes.Add(Prefix);
-                _listener.Start();
-                _running = true;
-
-                _listenerThread = new Thread(ListenLoop)
+                try
                 {
-                    IsBackground = true,
-                    Name = "ChubikiUnityMcpBridge"
-                };
-                _listenerThread.Start();
+                    _listener = new HttpListener();
+                    _listener.Prefixes.Add(Prefix);
+                    _listener.Start();
+                    _running = true;
 
-                Debug.Log($"[UnityMCP] Bridge запущен на {Prefix}");
+                    _listenerThread = new Thread(ListenLoop)
+                    {
+                        IsBackground = true,
+                        Name = "ChubikiUnityMcpBridge"
+                    };
+                    _listenerThread.Start();
+
+                    Debug.Log($"[UnityMCP] Bridge запущен на {Prefix}");
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex;
+                    _running = false;
+                    try
+                    {
+                        _listener?.Abort();
+                        _listener?.Close();
+                    }
+                    catch (Exception)
+                    {
+                        // Ignore cleanup error during retry.
+                    }
+
+                    _listener = null;
+                    if (attempt < 2)
+                    {
+                        Thread.Sleep(150);
+                    }
+                }
             }
-            catch (Exception ex)
+
+            if (lastError is not null)
             {
-                _running = false;
-                Debug.LogWarning($"[UnityMCP] Не удалось запустить bridge на {Prefix}: {ex.Message}");
+                Debug.LogWarning($"[UnityMCP] Не удалось запустить bridge на {Prefix}: {lastError.Message}");
             }
         }
 
@@ -87,11 +112,21 @@ namespace Chubiki.UnityEditorTools
             try
             {
                 _listener?.Stop();
+                _listener?.Abort();
                 _listener?.Close();
             }
             catch (Exception)
             {
                 // Ignore shutdown exceptions during domain reload.
+            }
+
+            try
+            {
+                _listenerThread?.Join(300);
+            }
+            catch (Exception)
+            {
+                // Ignore join errors during domain reload.
             }
 
             _listener = null;

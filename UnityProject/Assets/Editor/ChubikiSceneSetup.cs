@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System.IO;
+using System.Linq;
 using Chubiki.UnityBridge;
 using Fungus;
 using TMPro;
@@ -1023,6 +1024,7 @@ namespace Chubiki.UnityEditorTools
             SetObjRef(chSo, "arrowUpSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Sprites/top.png"));
             SetObjRef(chSo, "arrowDownSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Sprites/floor.png"));
             SetObjRef(chSo, "plobCopySprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Sprites/PlobMain.png"));
+            SetObjRef(chSo, "hillSprite", LoadFirstSpriteAtPath("Assets/Art/Sprites/holms.png"));
             SetObjRef(chSo, "storyController", storyCtrl);
             SetObjRef(chSo, "playerTransform", playerGo.transform);
             SetObjRef(chSo, "plobNpc", plobNpc);
@@ -1699,6 +1701,519 @@ namespace Chubiki.UnityEditorTools
                 }
             }
         }
+
+        [MenuItem("Tools/Chubiki Setup/Setup Registration Podium & Dap Flowers")]
+        public static void SetupRegistrationPodiumAndDapFlowers()
+        {
+            // 1. Generate clean rounded gray podium sprite matching MainMenu.png style
+            const string podiumAssetPath = "Assets/Art/UI/RegistrationPodium.png";
+            Directory.CreateDirectory("Assets/Art/UI");
+            Sprite? podiumSprite = CreateRegistrationPodiumSprite(podiumAssetPath);
+
+            // 2. Move RegistrationSpots beside ButterflyItem (9, -16) -> (4.5, -16.5, 0)
+            GameObject? regRoot = GameObject.Find("RegistrationSpots");
+            if (regRoot == null)
+            {
+                regRoot = new GameObject("RegistrationSpots");
+                Undo.RegisterCreatedObjectUndo(regRoot, "Create RegistrationSpots");
+            }
+
+            Undo.RecordObject(regRoot.transform, "Move RegistrationSpots Beside Butterfly");
+            regRoot.transform.position = new Vector3(4.5f, -16.5f, 0f);
+            regRoot.transform.localScale = Vector3.one;
+
+            // Podium visual child behind the Chubiks
+            Transform? podiumTr = regRoot.transform.Find("RegistrationPodium");
+            GameObject podiumGo = podiumTr != null
+                ? podiumTr.gameObject
+                : new GameObject("RegistrationPodium", typeof(SpriteRenderer));
+            if (podiumTr == null)
+            {
+                Undo.RegisterCreatedObjectUndo(podiumGo, "Create RegistrationPodium");
+                podiumGo.transform.SetParent(regRoot.transform, worldPositionStays: false);
+            }
+
+            podiumGo.transform.localPosition = new Vector3(0f, -0.30f, 0f);
+            podiumGo.transform.localScale = new Vector3(1.18f, 1.05f, 1f);
+            var podiumSr = podiumGo.GetComponent<SpriteRenderer>();
+            if (podiumSr != null)
+            {
+                podiumSr.sprite = podiumSprite;
+                podiumSr.color = Color.white;
+                podiumSr.sortingOrder = -2;
+            }
+
+            // Arrange the 4 return spots in the cozy MainMenu / Intro huddle on top of the podium
+            EnsureLocalSpot(regRoot.transform, "Spot_Dap",  new Vector3(-1.55f, -0.15f, 0f));
+            EnsureLocalSpot(regRoot.transform, "Spot_Plob", new Vector3(-0.45f,  0.35f, 0f));
+            EnsureLocalSpot(regRoot.transform, "Spot_Blim", new Vector3( 0.65f,  0.10f, 0f));
+            EnsureLocalSpot(regRoot.transform, "Spot_Nano", new Vector3( 1.65f, -0.10f, 0f));
+
+            // Move Player and Main Camera right in front of the Registration Podium (beside Butterfly)
+            GameObject? playerGo = GameObject.Find("Player");
+            if (playerGo != null)
+            {
+                Undo.RecordObject(playerGo.transform, "Move Player to Registration Podium");
+                playerGo.transform.position = new Vector3(4.5f, -13.5f, 0f);
+            }
+
+            GameObject? camGo = GameObject.Find("Main Camera");
+            if (camGo != null)
+            {
+                Undo.RecordObject(camGo.transform, "Move Main Camera to Registration Podium");
+                camGo.transform.position = new Vector3(4.5f, -13.5f, -10f);
+            }
+
+            // 3. Plant flower meadow around Dap_NPC using all 5 sprites
+            GameObject? chubiksWorld = GameObject.Find("ChubiksWorld");
+            if (chubiksWorld == null)
+            {
+                chubiksWorld = new GameObject("ChubiksWorld");
+                Undo.RegisterCreatedObjectUndo(chubiksWorld, "Create ChubiksWorld");
+            }
+
+            Transform? dapTr = chubiksWorld.transform.Find("Dap_NPC");
+            Vector3 dapCenter = dapTr != null ? dapTr.position : new Vector3(20.5f, 0f, 0f);
+
+            Transform? existingMeadow = chubiksWorld.transform.Find("DapFlowerMeadow");
+            GameObject meadowGo = existingMeadow != null
+                ? existingMeadow.gameObject
+                : new GameObject("DapFlowerMeadow");
+            if (existingMeadow == null)
+            {
+                Undo.RegisterCreatedObjectUndo(meadowGo, "Create DapFlowerMeadow");
+                meadowGo.transform.SetParent(chubiksWorld.transform, worldPositionStays: false);
+            }
+
+            // Clear previous flowers so re-running stays clean & idempotent
+            for (int i = meadowGo.transform.childCount - 1; i >= 0; i--)
+            {
+                Object.DestroyImmediate(meadowGo.transform.GetChild(i).gameObject);
+            }
+
+            Sprite? cyan   = LoadFirstSpriteAtPath("Assets/Art/Sprites/cyanflower.png");
+            Sprite? red    = LoadFirstSpriteAtPath("Assets/Art/Sprites/redflower.png");
+            Sprite? pink   = LoadFirstSpriteAtPath("Assets/Art/Sprites/pinkflower.png");
+            Sprite? sun    = LoadFirstSpriteAtPath("Assets/Art/Sprites/sunflower.png");
+            Sprite? violet = LoadFirstSpriteAtPath("Assets/Art/Sprites/violet.png");
+
+            (string Name, Sprite? Sprite, Vector2 Offset, float Scale)[] flowers =
+            {
+                ("Flower_Sunflower_1", sun,    new Vector2(-2.2f,  1.8f), 0.17f),
+                ("Flower_Cyan_1",      cyan,   new Vector2(-3.1f,  0.2f), 0.16f),
+                ("Flower_Pink_1",      pink,   new Vector2(-2.0f, -1.7f), 0.18f),
+                ("Flower_Red_1",       red,    new Vector2(-0.6f,  2.3f), 0.16f),
+                ("Flower_Violet_1",    violet, new Vector2( 0.8f,  2.0f), 0.15f),
+                ("Flower_Cyan_2",      cyan,   new Vector2( 1.2f, -1.9f), 0.16f),
+                ("Flower_Sunflower_2", sun,    new Vector2(-0.4f, -2.4f), 0.15f),
+                ("Flower_Pink_2",      pink,   new Vector2( 1.4f,  0.8f), 0.15f),
+                ("Flower_Red_2",       red,    new Vector2(-4.0f,  1.9f), 0.15f),
+                ("Flower_Violet_2",    violet, new Vector2(-3.9f, -1.6f), 0.16f),
+                ("Flower_Red_3",       red,    new Vector2( 1.5f, -0.5f), 0.14f),
+                ("Flower_Cyan_3",      cyan,   new Vector2(-1.6f,  3.2f), 0.14f),
+                ("Flower_Pink_3",      pink,   new Vector2(-2.5f, -3.0f), 0.15f)
+            };
+
+            for (int i = 0; i < flowers.Length; i++)
+            {
+                var entry = flowers[i];
+                if (entry.Sprite == null)
+                {
+                    Debug.LogWarning($"[ChubikiSetup] Не найден спрайт для {entry.Name}.");
+                    continue;
+                }
+
+                var fGo = new GameObject(entry.Name, typeof(SpriteRenderer));
+                Undo.RegisterCreatedObjectUndo(fGo, $"Create {entry.Name}");
+                fGo.transform.SetParent(meadowGo.transform, worldPositionStays: false);
+
+                float x = Mathf.Clamp(dapCenter.x + entry.Offset.x, -22f, 22f);
+                float y = Mathf.Clamp(dapCenter.y + entry.Offset.y, -22f, 22f);
+                fGo.transform.position = new Vector3(x, y, 0f);
+                fGo.transform.localScale = new Vector3(entry.Scale, entry.Scale, 1f);
+
+                var sr = fGo.GetComponent<SpriteRenderer>();
+                sr.sprite = entry.Sprite;
+                sr.color = Color.white;
+                sr.sortingOrder = -1;
+            }
+
+            // 4. Clean SpriteRenderer sortingOrder matching MainMenu.png depth
+            SetSortingOrder(chubiksWorld.transform.Find("Plob_NPC"), 1);
+            SetSortingOrder(chubiksWorld.transform.Find("Blim_NPC"), 2);
+            SetSortingOrder(chubiksWorld.transform.Find("Nano_NPC"), 3);
+            SetSortingOrder(chubiksWorld.transform.Find("Dap_NPC"), 3);
+            if (playerGo != null) SetSortingOrder(playerGo.transform, 4);
+
+            // 5. Add gray Registration Podium marker on MinimapPanel
+            GameObject? canvasGo = GameObject.Find("Canvas");
+            if (canvasGo != null)
+            {
+                Transform? mapTr = canvasGo.transform.Find("MinimapPanel") ?? canvasGo.transform.Find("TopLeftPanel/MinimapPanel");
+                if (mapTr != null)
+                {
+                    RectTransform podiumDot = EnsureMinimapDot(mapTr, "PodiumDot", new Color(0.56f, 0.59f, 0.65f, 1f), 16f);
+                    podiumDot.sizeDelta = new Vector2(18f, 8f);
+                    podiumDot.SetSiblingIndex(0);
+
+                    var minimapCtrl = mapTr.GetComponent<MinimapController2D>();
+                    if (minimapCtrl != null)
+                    {
+                        var mmSo = new SerializedObject(minimapCtrl);
+                        SetObjRef(mmSo, "podiumWorld", regRoot.transform);
+                        SetObjRef(mmSo, "podiumDot", podiumDot);
+                        mmSo.ApplyModifiedProperties();
+                    }
+                }
+            }
+
+            // 6. Wire Registration Podium & finale arrow beacon onto StoryController
+            GameObject? gmGo = GameObject.Find("GameManager");
+            if (gmGo != null)
+            {
+                StoryController? storyCtrl = gmGo.GetComponent<StoryController>();
+                if (storyCtrl != null)
+                {
+                    var storySo = new SerializedObject(storyCtrl);
+                    SetObjRef(storySo, "registrationPodiumTransform", regRoot.transform);
+                    SetObjRef(storySo, "finaleArrowSprite", LoadFirstSpriteAtPath("Assets/Art/Sprites/floor.png"));
+                    storySo.ApplyModifiedProperties();
+                }
+            }
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log("[ChubikiSetup] Подиум регистрации рядом с бабочкой (4.5, -16.5), спавн игрока (4.5, -13.5), финальный маяк, маркер на мини-карте и цветочная поляна у Дапа (13 цветов) готовы и сохранены!");
+        }
+
+        private static void SetSortingOrder(Transform? tr, int order)
+        {
+            if (tr == null) return;
+            var sr = tr.GetComponent<SpriteRenderer>();
+            if (sr != null)
+            {
+                Undo.RecordObject(sr, $"Sort {tr.name}");
+                sr.sortingOrder = order;
+            }
+        }
+
+        private static void EnsureLocalSpot(Transform parent, string name, Vector3 localPos)
+        {
+            Transform? tr = parent.Find(name);
+            if (tr == null)
+            {
+                var go = new GameObject(name);
+                Undo.RegisterCreatedObjectUndo(go, $"Create {name}");
+                go.transform.SetParent(parent, worldPositionStays: false);
+                tr = go.transform;
+            }
+
+            Undo.RecordObject(tr, $"Position {name}");
+            tr.localPosition = localPos;
+        }
+
+        private static Sprite? CreateRegistrationPodiumSprite(string assetPath)
+        {
+            const int width = 512;
+            const int height = 192;
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, mipChain: false);
+
+            Color clear = new Color(0f, 0f, 0f, 0f);
+            Color shadow = new Color(0.68f, 0.70f, 0.76f, 0.35f);
+            Color frontLip = new Color(0.71f, 0.74f, 0.79f, 1f);
+            Color topDeck = new Color(0.89f, 0.90f, 0.93f, 1f);
+            Color topRim = new Color(0.95f, 0.96f, 0.98f, 1f);
+
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    Color c = clear;
+
+                    // Soft ground shadow ellipse
+                    if (InsideEllipse(x, y, 256f, 34f, 232f, 22f))
+                    {
+                        c = shadow;
+                    }
+
+                    // Lower gray front lip (pill shape)
+                    if (InsideRoundedRect(x, y, 24f, 36f, 464f, 92f, 44f))
+                    {
+                        c = frontLip;
+                    }
+
+                    // Upper light gray top deck (shifted slightly higher for 2.5D podium depth)
+                    if (InsideRoundedRect(x, y, 24f, 64f, 464f, 92f, 44f))
+                    {
+                        c = topDeck;
+                    }
+
+                    // Inner subtle rim highlight on the top deck
+                    if (InsideRoundedRect(x, y, 42f, 76f, 428f, 68f, 32f))
+                    {
+                        c = topRim;
+                    }
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            File.WriteAllBytes(assetPath, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
+            if (AssetImporter.GetAtPath(assetPath) is TextureImporter importer)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spritePixelsToUnits = 100f;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.alphaIsTransparency = true;
+                importer.SaveAndReimport();
+            }
+
+            return AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+        }
+
+        private static bool InsideEllipse(float x, float y, float cx, float cy, float rx, float ry)
+        {
+            float dx = (x - cx) / rx;
+            float dy = (y - cy) / ry;
+            return dx * dx + dy * dy <= 1f;
+        }
+
+        private static bool InsideRoundedRect(float x, float y, float rx, float ry, float rw, float rh, float radius)
+        {
+            if (x < rx || x > rx + rw || y < ry || y > ry + rh)
+            {
+                return false;
+            }
+
+            float cx = Mathf.Clamp(x, rx + radius, rx + rw - radius);
+            float cy = Mathf.Clamp(y, ry + radius, ry + rh - radius);
+            float dx = x - cx;
+            float dy = y - cy;
+            return dx * dx + dy * dy <= radius * radius;
+        }
+
+        [MenuItem("Tools/Chubiki Setup/Polish Ending Menu & Intro Nano")]
+        public static void PolishEndingMenuAndIntroNano()
+        {
+            GameObject? canvasGo = GameObject.Find("Canvas");
+            if (canvasGo == null)
+            {
+                Debug.LogError("[ChubikiSetup] Не найден объект Canvas!");
+                return;
+            }
+
+            // 1. Push Nano higher in Intro so he leaves the viewport completely
+            var menuCtrl = canvasGo.GetComponent<MainMenuController2D>();
+            if (menuCtrl != null)
+            {
+                var menuSo = new SerializedObject(menuCtrl);
+                SerializedProperty? nanoOffsetProp = menuSo.FindProperty("nanoScatterOffset");
+                if (nanoOffsetProp != null)
+                {
+                    nanoOffsetProp.vector2Value = new Vector2(0f, 1650f);
+                }
+
+                menuSo.ApplyModifiedProperties();
+            }
+
+            // 2. Solid pastel coral-pink backdrop + crisp white card on VictoryPanel and DefeatPanel
+            Color pastelBackdrop = new Color(1.0f, 0.66f, 0.61f, 1.0f);
+            Color cardFill = new Color(1.0f, 0.97f, 0.96f, 0.98f);
+            Color coralBorder = new Color(0.95f, 0.45f, 0.48f, 1.0f);
+            Color darkText = new Color(0.16f, 0.14f, 0.18f, 1.0f);
+
+            Sprite? borderSprite = EnsureSlicedSprite(
+                "Assets/Art/UI/KenneyBorders/Double/Border/panel-border-015.png",
+                new Vector4(32f, 32f, 32f, 32f));
+
+            StyleEndingPanel(canvasGo.transform.Find("VictoryPanel"), pastelBackdrop, cardFill, coralBorder, darkText, borderSprite);
+            StyleEndingPanel(canvasGo.transform.Find("DefeatPanel"), pastelBackdrop, cardFill, coralBorder, darkText, borderSprite);
+            StyleEndingPanel(canvasGo.transform.Find("RulesPanel"), pastelBackdrop, cardFill, coralBorder, darkText, borderSprite);
+            StyleEndingPanel(canvasGo.transform.Find("SavesPanel"), pastelBackdrop, cardFill, coralBorder, darkText, borderSprite);
+            StyleEndingPanel(canvasGo.transform.Find("PauseMenuPanel"), pastelBackdrop, cardFill, coralBorder, darkText, borderSprite);
+            StyleEndingPanel(canvasGo.transform.Find("DifficultySelectPanel"), pastelBackdrop, cardFill, coralBorder, darkText, borderSprite);
+
+            // Refresh RulesPanel text with accurate controls, challenges, endings & SQL records
+            Transform? rulesTitleTr = canvasGo.transform.Find("RulesPanel/TitleText");
+            if (rulesTitleTr != null)
+            {
+                var rulesTmp = rulesTitleTr.GetComponent<TMP_Text>();
+                var rulesRt = rulesTitleTr.GetComponent<RectTransform>();
+                if (rulesRt != null)
+                {
+                    rulesRt.anchoredPosition = new Vector2(0f, 35f);
+                    rulesRt.sizeDelta = new Vector2(820f, 360f);
+                }
+
+                if (rulesTmp != null)
+                {
+                    Undo.RecordObject(rulesTmp, "Update RulesPanel Text");
+                    rulesTmp.fontSize = 22f;
+                    rulesTmp.alignment = TextAlignmentOptions.Center;
+                    rulesTmp.color = darkText;
+                    rulesTmp.text =
+                        "ПРАВИЛА ИГРЫ\n\n" +
+                        "• Верни всех 4 Чубиков (Плоб, Блим, Нано, Дап) на серый подиум регистрации внизу карты.\n" +
+                        "• WASD / стрелки — ходьба (и ноты в ритм-игре Блима).\n" +
+                        "• [E] — поговорить, поймать бабочку, расчистить холм.\n" +
+                        "• [Space] — пропустить интро / продолжить диалог. [Esc] — пауза.\n" +
+                        "• Уровни: Easy, Medium, Hard. Следи за настроением каждого Чубика!\n" +
+                        "• Обидишь одного — он уйдёт. Концовки зависят от состава: 4/4, 3/4, 2/4, 1/4 или 0/4.\n" +
+                        "• Рекорды сохраняются в SQLite (таблица Players + GameRecords).";
+                }
+            }
+
+            // 3. Also ensure holms.png is wired on ChubikChallenge2D
+            GameObject? gmGo = GameObject.Find("GameManager");
+            if (gmGo != null)
+            {
+                ChubikChallenge2D? ch = gmGo.GetComponent<ChubikChallenge2D>();
+                Sprite? holms = LoadFirstSpriteAtPath("Assets/Art/Sprites/holms.png");
+                if (ch != null && holms != null)
+                {
+                    var chSo = new SerializedObject(ch);
+                    SetObjRef(chSo, "hillSprite", holms);
+                    chSo.ApplyModifiedProperties();
+                }
+            }
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log("[ChubikiSetup] Фон концовок (пастельный розово-красный + карточка), высокий вылет Нано в интро и holms.png применены и сохранены!");
+        }
+
+        private static void StyleEndingPanel(
+            Transform? panelTr,
+            Color backdropColor,
+            Color cardColor,
+            Color borderColor,
+            Color textColor,
+            Sprite? borderSprite)
+        {
+            if (panelTr == null)
+            {
+                return;
+            }
+
+            var bgImg = panelTr.GetComponent<Image>();
+            if (bgImg != null)
+            {
+                Undo.RecordObject(bgImg, $"Style {panelTr.name} Backdrop");
+                bgImg.sprite = null;
+                bgImg.type = Image.Type.Simple;
+                bgImg.color = backdropColor;
+            }
+
+            Transform? cardTr = panelTr.Find("EndingCard");
+            GameObject cardGo = cardTr != null
+                ? cardTr.gameObject
+                : new GameObject("EndingCard", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            if (cardTr == null)
+            {
+                Undo.RegisterCreatedObjectUndo(cardGo, $"Create EndingCard on {panelTr.name}");
+                cardGo.transform.SetParent(panelTr, worldPositionStays: false);
+            }
+
+            cardGo.transform.SetSiblingIndex(0);
+
+            var cardRt = cardGo.GetComponent<RectTransform>();
+            if (cardRt != null)
+            {
+                Undo.RecordObject(cardRt, "Size EndingCard");
+                cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+                cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+                cardRt.pivot = new Vector2(0.5f, 0.5f);
+                cardRt.anchoredPosition = Vector2.zero;
+                cardRt.sizeDelta = new Vector2(920f, 580f);
+            }
+
+            var cardImg = cardGo.GetComponent<Image>();
+            if (cardImg != null)
+            {
+                Undo.RecordObject(cardImg, "Style EndingCard Fill");
+                cardImg.sprite = null;
+                cardImg.color = cardColor;
+                cardImg.raycastTarget = false;
+            }
+
+            if (borderSprite != null)
+            {
+                Transform? frameTr = cardGo.transform.Find("BorderFrame");
+                GameObject frameGo = frameTr != null
+                    ? frameTr.gameObject
+                    : new GameObject("BorderFrame", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                if (frameTr == null)
+                {
+                    Undo.RegisterCreatedObjectUndo(frameGo, "Create EndingCard BorderFrame");
+                    frameGo.transform.SetParent(cardGo.transform, worldPositionStays: false);
+                }
+
+                var frameRt = frameGo.GetComponent<RectTransform>();
+                if (frameRt != null) SetAnchoredRect(frameRt, Vector2.zero, Vector2.one);
+
+                var frameImg = frameGo.GetComponent<Image>();
+                if (frameImg != null)
+                {
+                    frameImg.sprite = borderSprite;
+                    frameImg.type = Image.Type.Sliced;
+                    frameImg.color = borderColor;
+                    frameImg.raycastTarget = false;
+                }
+            }
+
+            Transform? statsTr = panelTr.Find("VictoryStatsText");
+            if (statsTr == null) statsTr = panelTr.Find("DefeatReasonText");
+            if (statsTr != null)
+            {
+                var tmp = statsTr.GetComponent<TMP_Text>();
+                if (tmp != null)
+                {
+                    Undo.RecordObject(tmp, "Contrast Ending Stats Text");
+                    tmp.color = textColor;
+                }
+            }
+        }
+
+        [MenuItem("Tools/Chubiki Setup/Wire Holms Hill Sprite")]
+        public static void WireHolmsHillSprite()
+        {
+            GameObject? gmGo = GameObject.Find("GameManager");
+            if (gmGo == null)
+            {
+                Debug.LogError("[ChubikiSetup] Не найден объект GameManager!");
+                return;
+            }
+
+            ChubikChallenge2D? challengeCtrl = gmGo.GetComponent<ChubikChallenge2D>();
+            if (challengeCtrl == null)
+            {
+                Debug.LogError("[ChubikiSetup] На GameManager не найден компонент ChubikChallenge2D!");
+                return;
+            }
+
+            Sprite? holms = LoadFirstSpriteAtPath("Assets/Art/Sprites/holms.png");
+            if (holms == null)
+            {
+                Debug.LogError("[ChubikiSetup] Не найден спрайт Assets/Art/Sprites/holms.png!");
+                return;
+            }
+
+            var so = new SerializedObject(challengeCtrl);
+            SetObjRef(so, "hillSprite", holms);
+            so.ApplyModifiedProperties();
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log("[ChubikiSetup] Спрайт holms.png привязан к ChubikChallenge2D.hillSprite и сцена сохранена!");
+        }
+
+        private static Sprite? LoadFirstSpriteAtPath(string assetPath) =>
+            AssetDatabase.LoadAllAssetsAtPath(assetPath).OfType<Sprite>().FirstOrDefault();
 
         [MenuItem("Tools/Chubiki Setup/Sync Natural NPC Final Lines")]
         public static void SyncNaturalNpcFinalLines()

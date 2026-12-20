@@ -270,7 +270,7 @@ namespace Chubiki.ConsoleUI
                 var (endingTitle, endingDesc) = engine.GetEndingSummary();
                 Console.WriteLine($"\n=== {endingTitle} ===\n{endingDesc}");
                 GameRecord saved = engine.FinalizeVictoryRecord();
-                List<GameRecord> topRecords = engine.RecordManager.LoadTopRecords();
+                List<GameRecord> topRecords = engine.LoadTopRecords();
                 renderer.ShowVictoryScreen(saved, topRecords);
                 return true;
             }
@@ -285,7 +285,7 @@ namespace Chubiki.ConsoleUI
         {
             try
             {
-                List<GameRecord> records = engine.RecordManager.LoadTopRecords();
+                List<GameRecord> records = engine.LoadTopRecords();
                 renderer.ShowRecords(records);
                 return true;
             }

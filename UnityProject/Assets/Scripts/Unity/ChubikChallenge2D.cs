@@ -25,6 +25,7 @@ namespace Chubiki.UnityBridge
         [SerializeField] private Sprite? arrowUpSprite;
         [SerializeField] private Sprite? arrowDownSprite;
         [SerializeField] private Sprite? plobCopySprite;
+        [SerializeField] private Sprite? hillSprite;
 
         [Header("Scene References")]
         [SerializeField] private StoryController? storyController;
@@ -58,8 +59,8 @@ namespace Chubiki.UnityBridge
         private float _fnfSpawnTimer;
         private float _fnfScrollSpeed = 2.5f;
         private float _fnfSpawnInterval = 0.95f;
-        private const float FnfReceptorY = 0.9f;
-        private const float FnfSpawnY = -1.85f;
+        private const float FnfReceptorY = 1.35f;
+        private const float FnfSpawnY = -1.65f;
         private readonly List<FnfNote> _fnfNotes = new();
         private GameObject? _blimBoardGo;
         private readonly SpriteRenderer?[] _blimReceptors = new SpriteRenderer?[4];
@@ -93,12 +94,30 @@ namespace Chubiki.UnityBridge
         private SpriteRenderer? _nanoArrowSr;
         private bool _nanoWaitHintShown;
 
-        // DapHills state
+        private struct DapHillInstance
+        {
+            public GameObject Go;
+            public SpriteRenderer Sr;
+            public BoxCollider2D Col;
+            public Vector3 BasePos;
+            public float TargetScale;
+            public float Age;
+            public float Lifetime;
+            public bool PoppingOut;
+            public float PopTimer;
+        }
+
+        // DapHills state (holms.png emerging dynamically ~3/sec in camera view)
         private bool _dapActive;
-        private int _dapHillIndex;
-        private const int DapHillCount = 3;
-        private readonly Vector3[] _dapHillPositions = new Vector3[DapHillCount];
-        private GameObject? _activeDapHillGo;
+        private readonly List<DapHillInstance> _dapHills = new();
+        private float _dapHillSpawnTimer;
+        private int _dapHillsCleared;
+        private int _dapHillSerial;
+        private const float DapHillSpawnInterval = 0.33f;
+        private const int MaxActiveDapHills = 10;
+        private const float DapHillRiseDuration = 0.30f;
+        private const float DapHillSinkDuration = 0.35f;
+        private const float DapHillPopOutDuration = 0.18f;
         private Vector3 _dapBaseScale = Vector3.one;
         private bool _dapScaleCached;
 
@@ -109,6 +128,21 @@ namespace Chubiki.UnityBridge
                 GameObject? p = GameObject.FindGameObjectWithTag("Player");
                 if (p != null) playerTransform = p.transform;
             }
+
+#if UNITY_EDITOR
+            if (hillSprite == null)
+            {
+                Object[] assets = UnityEditor.AssetDatabase.LoadAllAssetsAtPath("Assets/Art/Sprites/holms.png");
+                for (int i = 0; i < assets.Length; i++)
+                {
+                    if (assets[i] is Sprite s)
+                    {
+                        hillSprite = s;
+                        break;
+                    }
+                }
+            }
+#endif
         }
 
         private void Update()
@@ -173,6 +207,7 @@ namespace Chubiki.UnityBridge
 
             if (storyController != null)
             {
+                storyController.SetChallengeFocusHud(true, hideMinimap: false);
                 storyController.ShowQuestStatus("Плоб обиделся и ставит монолиты из своих копий на твоём пути! Обойди их, подойди к Плобу и нажми [E].");
             }
         }
@@ -284,12 +319,17 @@ namespace Chubiki.UnityBridge
             }
 
             _plobWallObjects.Clear();
+
+            if (!_blimActive && !_nanoActive && !_dapActive && storyController != null)
+            {
+                storyController.SetChallengeFocusHud(false);
+            }
         }
 
         public void ResetAllChallenges()
         {
             ClearPlobWall();
-            ClearActiveDapHill();
+            ClearAllDapHills();
 
             _blimActive = false;
             _blimStep = 0;
@@ -301,7 +341,6 @@ namespace Chubiki.UnityBridge
                 if (_blimScaleCached) blimNpc.transform.localScale = _blimBaseScale;
                 blimNpc.SetSolidColliderEnabled(true);
             }
-            if (storyController != null) storyController.SetChallengeMovementLock(false);
 
             _nanoActive = false;
             _nanoRunningAway = false;
@@ -312,11 +351,18 @@ namespace Chubiki.UnityBridge
             if (nanoNpc != null) nanoNpc.SetSolidColliderEnabled(true);
 
             _dapActive = false;
-            _dapHillIndex = 0;
+            _dapHillSpawnTimer = 0f;
+            _dapHillsCleared = 0;
             if (dapNpc != null)
             {
                 if (_dapScaleCached) dapNpc.transform.localScale = _dapBaseScale;
                 dapNpc.SetSolidColliderEnabled(true);
+            }
+
+            if (storyController != null)
+            {
+                storyController.SetChallengeMovementLock(false);
+                storyController.SetChallengeFocusHud(false);
             }
         }
 
@@ -369,11 +415,12 @@ namespace Chubiki.UnityBridge
             if (_blimBoardGo != null)
             {
                 _blimBoardGo.SetActive(true);
-                _blimBoardGo.transform.position = blimNpc.transform.position + new Vector3(0f, 2.3f, 0f);
+                _blimBoardGo.transform.position = GetFnfBoardWorldPosition();
             }
 
             if (storyController != null)
             {
+                storyController.SetChallengeFocusHud(true, hideMinimap: true);
                 storyController.SetChallengeMovementLock(true);
                 storyController.ShowQuestStatus($"Блим (ритм): нажимай WASD / стрелки, когда нота дойдёт до верхнего ряда! (0/{_blimTotalSteps})");
             }
@@ -473,7 +520,7 @@ namespace Chubiki.UnityBridge
 
             if (_blimBoardGo != null)
             {
-                _blimBoardGo.transform.position = blimNpc.transform.position + new Vector3(0f, 2.3f, 0f);
+                _blimBoardGo.transform.position = GetFnfBoardWorldPosition();
             }
 
             // Update receptor flash & pop feedback
@@ -586,6 +633,7 @@ namespace Chubiki.UnityBridge
                     if (_blimBoardGo != null) _blimBoardGo.SetActive(false);
                     if (_blimScaleCached) blimNpc.transform.localScale = _blimBaseScale;
                     storyController.SetChallengeMovementLock(false);
+                    storyController.SetChallengeFocusHud(false);
                     blimNpc.CompleteQuest();
                 }
                 else
@@ -600,6 +648,27 @@ namespace Chubiki.UnityBridge
                 TriggerReceptorFlash(laneIdx, new Color(0.95f, 0.20f, 0.28f, 1f));
                 RegisterBlimMistake(patienceLimit, "Мимо!");
             }
+        }
+
+        private Vector3 GetFnfBoardWorldPosition()
+        {
+            Camera? cam = Camera.main;
+            if (cam != null)
+            {
+                return new Vector3(cam.transform.position.x, cam.transform.position.y + 0.35f, 0f);
+            }
+
+            if (playerTransform != null)
+            {
+                return new Vector3(playerTransform.position.x, playerTransform.position.y + 0.35f, 0f);
+            }
+
+            if (blimNpc != null)
+            {
+                return blimNpc.transform.position + new Vector3(0f, 1.4f, 0f);
+            }
+
+            return Vector3.zero;
         }
 
         private void RegisterBlimMistake(int patienceLimit, string prefix)
@@ -666,6 +735,7 @@ namespace Chubiki.UnityBridge
             {
                 if (storyController != null)
                 {
+                    storyController.SetChallengeFocusHud(true, hideMinimap: false);
                     storyController.ShowQuestStatus("Нано убегает! Догони его по стрелке!");
                 }
             }
@@ -674,6 +744,7 @@ namespace Chubiki.UnityBridge
                 if (_nanoArrowGo != null) _nanoArrowGo.SetActive(false);
                 if (storyController != null)
                 {
+                    storyController.SetChallengeFocusHud(true, hideMinimap: false);
                     storyController.ShowQuestStatus("Иди рядом с Нано до точки сбора у регистрации!");
                 }
             }
@@ -773,6 +844,7 @@ namespace Chubiki.UnityBridge
             {
                 _nanoActive = false;
                 nanoNpc.SetSolidColliderEnabled(true);
+                storyController.SetChallengeFocusHud(false);
                 nanoNpc.CompleteQuest();
                 return;
             }
@@ -790,7 +862,7 @@ namespace Chubiki.UnityBridge
         }
 
         // ------------------------------------------------------------------
-        // 4. DAP HILLS (3 rising hills along Dap's path to Spot_Dap)
+        // 4. DAP HILLS (holms.png rising from underground ~3/sec in view)
         // ------------------------------------------------------------------
         public void StartDapHillsChallenge()
         {
@@ -799,7 +871,7 @@ namespace Chubiki.UnityBridge
                 return;
             }
 
-            ClearActiveDapHill();
+            ClearAllDapHills();
             Transform? regSpot = dapNpc.RegistrationSpot;
             if (regSpot == null)
             {
@@ -808,7 +880,9 @@ namespace Chubiki.UnityBridge
             }
 
             _dapActive = true;
-            _dapHillIndex = 0;
+            _dapHillSpawnTimer = 0.10f;
+            _dapHillsCleared = 0;
+
             if (!_dapScaleCached)
             {
                 _dapBaseScale = dapNpc.transform.localScale;
@@ -817,45 +891,133 @@ namespace Chubiki.UnityBridge
 
             dapNpc.SetSolidColliderEnabled(false);
 
-            Vector3 startPos = dapNpc.transform.position;
-            Vector3 endPos = regSpot.position;
-
-            for (int i = 0; i < DapHillCount; i++)
+            if (storyController != null)
             {
-                float frac = (i + 1f) / (DapHillCount + 1f);
-                _dapHillPositions[i] = Vector3.Lerp(startPos, endPos, frac);
+                storyController.SetChallengeFocusHud(true, hideMinimap: false);
+                storyController.ShowQuestStatus("Дап: «Вместе мы справимся!» — холмы выходят из-под земли! Обходи или расчищай на [E / Пробел] и веди Дапа к друзьям!");
             }
-
-            SpawnCurrentDapHill();
         }
 
-        private void SpawnCurrentDapHill()
+        private void ClearAllDapHills()
         {
-            ClearActiveDapHill();
+            for (int i = 0; i < _dapHills.Count; i++)
+            {
+                if (_dapHills[i].Go != null)
+                {
+                    Destroy(_dapHills[i].Go);
+                }
+            }
 
-            Vector3 hillPos = _dapHillPositions[_dapHillIndex];
-            _activeDapHillGo = new GameObject($"DapHill_{_dapHillIndex}", typeof(SpriteRenderer), typeof(BoxCollider2D));
-            _activeDapHillGo.transform.position = hillPos;
-            _activeDapHillGo.transform.localScale = new Vector3(0.22f, 0.22f, 1f);
+            _dapHills.Clear();
+        }
 
-            var sr = _activeDapHillGo.GetComponent<SpriteRenderer>();
-            sr.sprite = arrowUpSprite;
-            sr.color = new Color(1f, 0.62f, 0.22f, 0.95f);
+        private void SpawnRandomVisibleHill()
+        {
+            if (_dapHills.Count >= MaxActiveDapHills || playerTransform == null || dapNpc == null)
+            {
+                return;
+            }
+
+            float minX;
+            float maxX;
+            float minY;
+            float maxY;
+
+            Camera? cam = Camera.main;
+            if (cam != null && cam.orthographic)
+            {
+                float halfH = cam.orthographicSize;
+                float halfW = halfH * cam.aspect;
+                Vector3 camPos = cam.transform.position;
+                minX = Mathf.Max(-20f, camPos.x - halfW + 1.3f);
+                maxX = Mathf.Min(20f, camPos.x + halfW - 1.3f);
+                minY = Mathf.Max(-20f, camPos.y - halfH + 1.3f);
+                maxY = Mathf.Min(20f, camPos.y + halfH - 1.3f);
+            }
+            else
+            {
+                Vector3 p = playerTransform.position;
+                minX = Mathf.Max(-20f, p.x - 7.5f);
+                maxX = Mathf.Min(20f, p.x + 7.5f);
+                minY = Mathf.Max(-20f, p.y - 4.2f);
+                maxY = Mathf.Min(20f, p.y + 4.2f);
+            }
+
+            if (minX >= maxX || minY >= maxY)
+            {
+                return;
+            }
+
+            Vector3 chosen = Vector3.zero;
+            bool found = false;
+
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                Vector3 candidate = new Vector3(
+                    Random.Range(minX, maxX),
+                    Random.Range(minY, maxY),
+                    0f);
+
+                if (Vector2.Distance(candidate, playerTransform.position) < 2.2f)
+                {
+                    continue;
+                }
+
+                if (Vector2.Distance(candidate, dapNpc.transform.position) < 1.8f)
+                {
+                    continue;
+                }
+
+                bool overlaps = false;
+                for (int j = 0; j < _dapHills.Count; j++)
+                {
+                    if (_dapHills[j].Go != null && Vector2.Distance(candidate, _dapHills[j].BasePos) < 1.9f)
+                    {
+                        overlaps = true;
+                        break;
+                    }
+                }
+
+                if (!overlaps)
+                {
+                    chosen = candidate;
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+            {
+                return;
+            }
+
+            float targetScale = Random.Range(0.13f, 0.19f);
+            var go = new GameObject($"DapHill_{_dapHillSerial++}", typeof(SpriteRenderer), typeof(BoxCollider2D));
+            go.transform.position = chosen + new Vector3(0f, -0.55f, 0f);
+            go.transform.localScale = new Vector3(targetScale * 1.15f, 0.01f, 1f);
+
+            var sr = go.GetComponent<SpriteRenderer>();
+            sr.sprite = hillSprite != null ? hillSprite : arrowUpSprite;
+            float tintShift = Random.Range(0.90f, 1.04f);
+            sr.color = new Color(Mathf.Clamp01(tintShift), Mathf.Clamp01(tintShift * 1.02f), Mathf.Clamp01(tintShift * 0.96f), 0.25f);
             sr.sortingOrder = 5;
 
-            var col = _activeDapHillGo.GetComponent<BoxCollider2D>();
+            var col = go.GetComponent<BoxCollider2D>();
             col.isTrigger = false;
+            col.enabled = false;
 
-            storyController?.ShowQuestStatus($"Дап: «Вместе мы справимся!» — подойди к холму и нажми [E] или [Пробел] ({_dapHillIndex + 1}/{DapHillCount}).");
-        }
-
-        private void ClearActiveDapHill()
-        {
-            if (_activeDapHillGo != null)
+            _dapHills.Add(new DapHillInstance
             {
-                Destroy(_activeDapHillGo);
-                _activeDapHillGo = null;
-            }
+                Go = go,
+                Sr = sr,
+                Col = col,
+                BasePos = chosen,
+                TargetScale = targetScale,
+                Age = 0f,
+                Lifetime = Random.Range(2.1f, 2.7f),
+                PoppingOut = false,
+                PopTimer = 0f
+            });
         }
 
         private void UpdateDapHills()
@@ -865,59 +1027,205 @@ namespace Chubiki.UnityBridge
                 return;
             }
 
-            if (_activeDapHillGo != null)
+            Transform? regSpot = dapNpc.RegistrationSpot;
+            if (regSpot == null)
             {
-                Vector3 hillPos = _activeDapHillGo.transform.position;
-                float dapDist = Vector2.Distance(dapNpc.transform.position, hillPos);
-                if (dapDist > 1.8f)
+                _dapActive = false;
+                ClearAllDapHills();
+                storyController.SetChallengeFocusHud(false);
+                dapNpc.CompleteQuest();
+                return;
+            }
+
+            // Spawn ~3 hills per second inside visible camera bounds
+            if (!storyController.IsDialogueOpen)
+            {
+                _dapHillSpawnTimer -= Time.deltaTime;
+                if (_dapHillSpawnTimer <= 0f)
                 {
-                    dapNpc.transform.position = Vector2.MoveTowards(dapNpc.transform.position, hillPos, 4.2f * Time.deltaTime);
-                    ApplyDapBounce();
+                    _dapHillSpawnTimer = DapHillSpawnInterval;
+                    SpawnRandomVisibleHill();
                 }
-                else if (_dapScaleCached)
+            }
+
+            // Animate emerging/sinking/popped hills
+            for (int i = _dapHills.Count - 1; i >= 0; i--)
+            {
+                DapHillInstance hill = _dapHills[i];
+                if (hill.Go == null)
                 {
-                    dapNpc.transform.localScale = _dapBaseScale;
+                    _dapHills.RemoveAt(i);
+                    continue;
                 }
 
-                if (!storyController.IsDialogueOpen)
+                if (hill.PoppingOut)
                 {
-                    float playerDist = Vector2.Distance(playerTransform.position, hillPos);
-                    if (playerDist <= 3.6f && (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space)))
+                    hill.PopTimer += Time.deltaTime;
+                    float t = Mathf.Clamp01(hill.PopTimer / DapHillPopOutDuration);
+                    float inv = 1f - t;
+                    hill.Go.transform.position = hill.BasePos + new Vector3(0f, -0.55f * t, 0f);
+                    hill.Go.transform.localScale = new Vector3(hill.TargetScale * (1f + 0.15f * t), Mathf.Max(0.01f, hill.TargetScale * inv), 1f);
+                    if (hill.Sr != null)
                     {
-                        ClearActiveDapHill();
-                        _dapHillIndex++;
+                        Color c = hill.Sr.color;
+                        c.a = inv;
+                        hill.Sr.color = c;
+                    }
 
-                        if (_dapHillIndex < DapHillCount)
-                        {
-                            SpawnCurrentDapHill();
-                        }
-                        else
-                        {
-                            storyController.ShowQuestStatus("Все холмы пройдены! Дап бежит к друзьям!");
-                        }
+                    if (hill.PopTimer >= DapHillPopOutDuration)
+                    {
+                        Destroy(hill.Go);
+                        _dapHills.RemoveAt(i);
+                    }
+                    else
+                    {
+                        _dapHills[i] = hill;
+                    }
+
+                    continue;
+                }
+
+                hill.Age += Time.deltaTime;
+                if (hill.Age >= hill.Lifetime)
+                {
+                    Destroy(hill.Go);
+                    _dapHills.RemoveAt(i);
+                    continue;
+                }
+
+                if (hill.Age < DapHillRiseDuration)
+                {
+                    float t = Mathf.Clamp01(hill.Age / DapHillRiseDuration);
+                    float ease = 1f - (1f - t) * (1f - t);
+                    float squashX = Mathf.Lerp(1.15f, 1.0f, ease);
+                    float riseY = Mathf.Lerp(-0.55f, 0f, ease);
+                    hill.Go.transform.position = hill.BasePos + new Vector3(0f, riseY, 0f);
+                    hill.Go.transform.localScale = new Vector3(hill.TargetScale * squashX, Mathf.Max(0.01f, hill.TargetScale * ease), 1f);
+                    if (hill.Sr != null)
+                    {
+                        Color c = hill.Sr.color;
+                        c.a = Mathf.Lerp(0.25f, 1f, ease);
+                        hill.Sr.color = c;
+                    }
+
+                    if (hill.Col != null)
+                    {
+                        hill.Col.enabled = t >= 0.35f;
                     }
                 }
-            }
-            else
-            {
-                Transform? regSpot = dapNpc.RegistrationSpot;
-                if (regSpot == null)
+                else if (hill.Age >= hill.Lifetime - DapHillSinkDuration)
                 {
-                    _dapActive = false;
-                    dapNpc.CompleteQuest();
-                    return;
+                    float t = Mathf.Clamp01((hill.Age - (hill.Lifetime - DapHillSinkDuration)) / DapHillSinkDuration);
+                    float inv = 1f - t;
+                    hill.Go.transform.position = hill.BasePos + new Vector3(0f, -0.55f * t, 0f);
+                    hill.Go.transform.localScale = new Vector3(hill.TargetScale * Mathf.Lerp(1.0f, 1.12f, t), Mathf.Max(0.01f, hill.TargetScale * inv), 1f);
+                    if (hill.Sr != null)
+                    {
+                        Color c = hill.Sr.color;
+                        c.a = inv;
+                        hill.Sr.color = c;
+                    }
+
+                    if (hill.Col != null)
+                    {
+                        hill.Col.enabled = false;
+                    }
+                }
+                else
+                {
+                    hill.Go.transform.position = hill.BasePos;
+                    hill.Go.transform.localScale = new Vector3(hill.TargetScale, hill.TargetScale, 1f);
+                    if (hill.Sr != null)
+                    {
+                        Color c = hill.Sr.color;
+                        c.a = 1f;
+                        hill.Sr.color = c;
+                    }
+
+                    if (hill.Col != null)
+                    {
+                        hill.Col.enabled = true;
+                    }
                 }
 
-                dapNpc.transform.position = Vector2.MoveTowards(dapNpc.transform.position, regSpot.position, 5.5f * Time.deltaTime);
-                ApplyDapBounce();
-                if (Vector2.Distance(dapNpc.transform.position, regSpot.position) <= 1.2f)
+                _dapHills[i] = hill;
+            }
+
+            // Player clears the nearest visible hill with [E] or [Space]
+            if (!storyController.IsDialogueOpen && !storyController.WasDialogueClosedThisFrame && (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space)))
+            {
+                int nearestIndex = -1;
+                float nearestDist = 4.2f;
+                Vector3 playerPos = playerTransform.position;
+
+                for (int i = 0; i < _dapHills.Count; i++)
                 {
-                    _dapActive = false;
-                    if (_dapScaleCached) dapNpc.transform.localScale = _dapBaseScale;
-                    dapNpc.SetSolidColliderEnabled(true);
-                    dapNpc.CompleteQuest();
+                    if (_dapHills[i].PoppingOut || _dapHills[i].Go == null)
+                    {
+                        continue;
+                    }
+
+                    float d = Vector2.Distance(playerPos, _dapHills[i].BasePos);
+                    if (d <= nearestDist)
+                    {
+                        nearestDist = d;
+                        nearestIndex = i;
+                    }
+                }
+
+                if (nearestIndex >= 0)
+                {
+                    DapHillInstance hit = _dapHills[nearestIndex];
+                    hit.PoppingOut = true;
+                    hit.PopTimer = 0f;
+                    if (hit.Col != null) hit.Col.enabled = false;
+                    _dapHills[nearestIndex] = hit;
+                    _dapHillsCleared++;
+                    storyController.ShowQuestStatus($"Дап: «Вместе мы справимся!» — холм расчищен ({_dapHillsCleared})! Веди Дапа к друзьям!");
                 }
             }
+
+            // Move Dap toward Spot_Dap when player is nearby and no hill blocks directly ahead
+            Vector3 dapPos = dapNpc.transform.position;
+            Vector3 spotPos = regSpot.position;
+
+            if (Vector2.Distance(dapPos, spotPos) <= 1.2f)
+            {
+                _dapActive = false;
+                ClearAllDapHills();
+                if (_dapScaleCached) dapNpc.transform.localScale = _dapBaseScale;
+                dapNpc.SetSolidColliderEnabled(true);
+                storyController.SetChallengeFocusHud(false);
+                dapNpc.CompleteQuest();
+                return;
+            }
+
+            float distToPlayer = Vector2.Distance(dapPos, playerTransform.position);
+            Vector2 dirToSpot = ((Vector2)(spotPos - dapPos)).normalized;
+            bool blockedByHill = false;
+
+            for (int i = 0; i < _dapHills.Count; i++)
+            {
+                DapHillInstance hill = _dapHills[i];
+                if (hill.PoppingOut || hill.Go == null || hill.Col == null || !hill.Col.enabled)
+                {
+                    continue;
+                }
+
+                Vector2 toHill = (Vector2)(hill.BasePos - dapPos);
+                if (toHill.magnitude < 1.85f && Vector2.Dot(toHill.normalized, dirToSpot) > 0.35f)
+                {
+                    blockedByHill = true;
+                    break;
+                }
+            }
+
+            if (distToPlayer <= 7.0f && !blockedByHill)
+            {
+                dapNpc.transform.position = Vector2.MoveTowards(dapPos, spotPos, 3.2f * Time.deltaTime);
+            }
+
+            ApplyDapBounce();
         }
 
         private void ApplyDapBounce()

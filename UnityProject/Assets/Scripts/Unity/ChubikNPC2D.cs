@@ -108,6 +108,16 @@ namespace Chubiki.UnityBridge
                 return;
             }
 
+            if (storyController != null && (storyController.Engine is null || !storyController.Engine.IsSessionActive))
+            {
+                return;
+            }
+
+            if (storyController != null && storyController.IsReadyForFinale && CurrentQuestState == QuestState.Completed)
+            {
+                return;
+            }
+
             // Distance-based proximity check guarantees [E] works reliably even alongside solid body collisions
             if (playerTransform != null)
             {
@@ -122,7 +132,7 @@ namespace Chubiki.UnityBridge
                 }
             }
 
-            if (_playerInRange && storyController != null && !storyController.IsDialogueOpen && !storyController.IsPaused)
+            if (_playerInRange && storyController != null && !storyController.IsDialogueOpen && !storyController.IsPaused && !storyController.WasDialogueClosedThisFrame)
             {
                 if (Input.GetKeyDown(interactKey))
                 {
@@ -203,7 +213,7 @@ namespace Chubiki.UnityBridge
                         {
                             "blim" => "Попадай в стрелки над Блимом (WASD / стрелки), когда они доходят до верхнего ряда!",
                             "nano" => "Иди рядом с Нано и доведи его до точки сбора у регистрации!",
-                            "dap" => "Подойди к оранжевому холму на пути Дапа и нажми [E] или [Пробел]!",
+                            "dap" => "Холмы выходят из-под земли! Обходи или расчищай их на [E / Пробел] и веди Дапа к друзьям!",
                             _ => $"Выполни задание для {displayName}!"
                         };
                         storyController.ShowQuestStatus(reminder);
@@ -243,7 +253,14 @@ namespace Chubiki.UnityBridge
                 {
                     if (storyController != null)
                     {
-                        storyController.ShowQuestStatus("Найди бабочку (справа снизу на карте) и принеси её Плобу!");
+                        if (butterflyItem != null && butterflyItem.IsPickedUp)
+                        {
+                            storyController.ShowQuestStatus("Бабочка уже с тобой! Нажми [E] рядом с Плобом, чтобы показать её ему!");
+                        }
+                        else
+                        {
+                            storyController.ShowQuestStatus("Найди бабочку (справа снизу рядом с подиумом регистрации) и принеси её Плобу!");
+                        }
                     }
                 }
                 else if (chubikId.Equals("Blim", StringComparison.OrdinalIgnoreCase) && challengeController != null)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using Chubiki.Exceptions;
 using Chubiki.Models;
@@ -25,6 +26,9 @@ namespace Chubiki.Systems
         public DialogueManager DialogueManager { get; }
         public ChallengeManager ChallengeManager { get; } = new();
         public RecordManager RecordManager { get; }
+        public IPlayerRegistry? PlayerRegistry { get; }
+        public IRecordRepository RecordRepository { get; }
+        public SqliteDatabaseStore? SqliteStore { get; }
 
         public bool IsSessionActive { get; private set; }
 
@@ -50,18 +54,49 @@ namespace Chubiki.Systems
 
         public bool IsDefeat => (IsAllResolved && FoundCount == 0) || IsTimeExpired;
 
-        public GameEngine(string dialoguesDirectory, string recordsFilePath)
+        public GameEngine(string dialoguesDirectory, string recordsFilePath, string? sqliteDbPath = null)
         {
             DialogueManager = new DialogueManager(dialoguesDirectory);
             RecordManager = new RecordManager(recordsFilePath);
+
+            string dbPath = !string.IsNullOrWhiteSpace(sqliteDbPath)
+                ? sqliteDbPath!
+                : Path.Combine(Path.GetDirectoryName(recordsFilePath) ?? ".", "chubiki.db");
+
+            SqliteStore = new SqliteDatabaseStore(dbPath, RecordManager);
+            PlayerRegistry = SqliteStore;
+            RecordRepository = SqliteStore;
+
             Difficulty = DifficultySettings.Easy;
             Player = new Player("Игрок", Difficulty.InitialMood);
         }
 
+        public List<GameRecord> LoadTopRecords(int limit = 5) => RecordRepository.LoadTopRecords(limit);
+
+        public int GetRegisteredPlayerCount() => PlayerRegistry?.GetRegisteredPlayerCount() ?? 0;
+
         public void StartNewSession(string playerName, DifficultyLevel difficultyLevel)
         {
             Difficulty = DifficultySettings.FromLevel(difficultyLevel);
-            Player = new Player(playerName, Difficulty.InitialMood);
+
+            string resolvedName = string.IsNullOrWhiteSpace(playerName) ? "Игрок" : playerName.Trim();
+            int? userId = null;
+
+            if (PlayerRegistry is not null)
+            {
+                try
+                {
+                    UserAccount account = PlayerRegistry.RegisterOrGetByNickname(resolvedName);
+                    resolvedName = account.Nickname;
+                    userId = account.Id > 0 ? account.Id : (int?)null;
+                }
+                catch (Exception)
+                {
+                    // Fallback gracefully without blocking gameplay
+                }
+            }
+
+            Player = new Player(resolvedName, Difficulty.InitialMood, userId);
             Chubiks = CreateDefaultChubiks();
             ActiveChubik = null;
 
@@ -283,9 +318,10 @@ namespace Chubiki.Systems
                 Player.ElapsedSeconds,
                 Player.Mood,
                 Difficulty.Level,
-                DateTime.Now);
+                DateTime.Now,
+                Player.UserId);
 
-            RecordManager.SaveRecord(record);
+            RecordRepository.SaveRecord(record);
             OnVictory?.Invoke(record);
             return record;
         }

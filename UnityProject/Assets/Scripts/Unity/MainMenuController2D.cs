@@ -45,7 +45,7 @@ namespace Chubiki.UnityBridge
         [Header("Scatter Offsets (X < 0 = влево, X > 0 = вправо, Y > 0 = вверх, Y < 0 = вниз)")]
         [SerializeField] private Vector2 plobScatterOffset = new Vector2(-950f, 0f);
         [SerializeField] private Vector2 blimScatterOffset = new Vector2(-850f, -180f);
-        [SerializeField] private Vector2 nanoScatterOffset = new Vector2(0f, 950f);
+        [SerializeField] private Vector2 nanoScatterOffset = new Vector2(0f, 1650f);
         [SerializeField] private Vector2 dapScatterOffset = new Vector2(0f, -950f);
 
         [Header("Intro Hero Lines & Timing")]
@@ -402,9 +402,10 @@ namespace Chubiki.UnityBridge
             StopActiveIntroRoutine();
             _isIntroPlaying = false;
 
+            Vector2 effectiveNanoOffset = new Vector2(nanoScatterOffset.x, Mathf.Max(nanoScatterOffset.y, 1650f));
             if (plob != null) plob.anchoredPosition = _plobStart + plobScatterOffset;
             if (blim != null) blim.anchoredPosition = _blimStart + blimScatterOffset;
-            if (nano != null) nano.anchoredPosition = _nanoStart + nanoScatterOffset;
+            if (nano != null) nano.anchoredPosition = _nanoStart + effectiveNanoOffset;
             if (dap != null) dap.anchoredPosition = _dapStart + dapScatterOffset;
 
             if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
@@ -428,13 +429,14 @@ namespace Chubiki.UnityBridge
 
             if (plob != null || blim != null || nano != null || dap != null)
             {
+                Vector2 effectiveNanoOffset = new Vector2(nanoScatterOffset.x, Mathf.Max(nanoScatterOffset.y, 1650f));
                 float t = 0f;
                 while (t < 1f)
                 {
                     t += Time.deltaTime * scatterSpeed;
                     if (plob != null) plob.anchoredPosition = Vector2.Lerp(_plobStart, _plobStart + plobScatterOffset, t);
                     if (blim != null) blim.anchoredPosition = Vector2.Lerp(_blimStart, _blimStart + blimScatterOffset, t);
-                    if (nano != null) nano.anchoredPosition = Vector2.Lerp(_nanoStart, _nanoStart + nanoScatterOffset, Mathf.Clamp01(t * 1.25f));
+                    if (nano != null) nano.anchoredPosition = Vector2.Lerp(_nanoStart, _nanoStart + effectiveNanoOffset, Mathf.Clamp01(t * 1.25f));
                     if (dap != null) dap.anchoredPosition = Vector2.Lerp(_dapStart, _dapStart + dapScatterOffset, t);
                     yield return null;
                 }
@@ -442,7 +444,12 @@ namespace Chubiki.UnityBridge
 
             if (heroLineText != null)
             {
-                if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(true);
+                if (dialogueBoxPanel != null)
+                {
+                    dialogueBoxPanel.SetActive(true);
+                    PrepareDialogueBoxForIntro();
+                }
+
                 heroLineText.text = "Стойте, вы куда?";
                 yield return new WaitForSeconds(lineDelay);
 
@@ -494,6 +501,33 @@ namespace Chubiki.UnityBridge
             }
         }
 
+        private void PrepareDialogueBoxForIntro()
+        {
+            if (dialogueBoxPanel == null)
+            {
+                return;
+            }
+
+            Transform? choice0 = dialogueBoxPanel.transform.Find("ChoiceBtn_0");
+            if (choice0 != null) choice0.gameObject.SetActive(false);
+            Transform? choice1 = dialogueBoxPanel.transform.Find("ChoiceBtn_1");
+            if (choice1 != null) choice1.gameObject.SetActive(false);
+
+            Transform? speakerTr = dialogueBoxPanel.transform.Find("DialogueSpeakerText");
+            if (speakerTr != null)
+            {
+                TMP_Text? speakerTmp = speakerTr.GetComponent<TMP_Text>();
+                if (speakerTmp != null) speakerTmp.text = "Ты";
+            }
+
+            Transform? hintTr = dialogueBoxPanel.transform.Find("DialogueNextHintText");
+            if (hintTr != null)
+            {
+                TMP_Text? hintTmp = hintTr.GetComponent<TMP_Text>();
+                if (hintTmp != null) hintTmp.text = "[Space] Пропустить интро";
+            }
+        }
+
         private void RefreshSavesList()
         {
             if (savesListText == null)
@@ -501,17 +535,25 @@ namespace Chubiki.UnityBridge
                 return;
             }
 
+            int playerCount = storyController != null ? storyController.GetRegisteredPlayerCount() : 0;
             IReadOnlyList<GameRecord> records = storyController != null
                 ? storyController.GetTopRecords()
                 : System.Array.Empty<GameRecord>();
 
+            var sb = new StringBuilder();
+            if (playerCount > 0)
+            {
+                sb.AppendLine($"Зарегистрировано игроков в SQL: {playerCount}");
+                sb.AppendLine();
+            }
+
             if (records.Count == 0)
             {
-                savesListText.text = "Пока нет сохранённых рекордов.\nПройдите игру, чтобы стать первым!";
+                sb.Append("Пока нет сохранённых рекордов.\nПройдите игру, чтобы стать первым!");
+                savesListText.text = sb.ToString();
                 return;
             }
 
-            var sb = new StringBuilder();
             for (int i = 0; i < records.Count; i++)
             {
                 GameRecord r = records[i];

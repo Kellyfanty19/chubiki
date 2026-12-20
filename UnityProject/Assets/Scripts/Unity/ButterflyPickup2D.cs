@@ -73,6 +73,11 @@ namespace Chubiki.UnityBridge
                 return;
             }
 
+            if (storyController != null && (storyController.Engine is null || !storyController.Engine.IsSessionActive))
+            {
+                return;
+            }
+
             float dist = Vector2.Distance(playerTransform.position, _homePosition);
             bool inRange = dist <= pickupDistance;
 
@@ -93,7 +98,7 @@ namespace Chubiki.UnityBridge
                 }
             }
 
-            if (_playerInRange && storyController != null && !storyController.IsDialogueOpen && !storyController.IsPaused)
+            if (_playerInRange && storyController != null && !storyController.IsDialogueOpen && !storyController.IsPaused && !storyController.WasDialogueClosedThisFrame)
             {
                 if (Input.GetKeyDown(KeyCode.E))
                 {

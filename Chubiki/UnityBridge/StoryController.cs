@@ -25,10 +25,13 @@ namespace Chubiki.UnityBridge
         [SerializeField] private GameObject? hudRoot;
         [SerializeField] private MainMenuController2D? mainMenu;
         [SerializeField] private PlayerMovement2D? playerMovement;
+        [SerializeField] private CameraFollow2D? cameraFollow;
         [SerializeField] private ChubikChallenge2D? challengeController;
         [SerializeField] private ButterflyPickup2D? butterflyItem;
         [SerializeField] private Transform? playerTransform;
         [SerializeField] private ChubikNPC2D[]? allNpcs;
+        [SerializeField] private Transform? registrationPodiumTransform;
+        [SerializeField] private Sprite? finaleArrowSprite;
 
         [Header("Big Bottom Dialogue Box UI")]
         [SerializeField] private GameObject? dialogueBoxPanel;
@@ -47,25 +50,39 @@ namespace Chubiki.UnityBridge
         public GameEngine? Engine { get; private set; }
         public bool IsDialogueOpen { get; private set; }
         public bool IsPaused { get; private set; }
+        public bool IsReadyForFinale { get; private set; }
 
         private CharacterRole? _activeCharacter;
         private ChubikNPC2D? _activeNpc;
         private bool _isQuickLineMode;
         private bool _waitingForLinearAdvance;
         private bool _challengeMovementLocked;
+        private bool _isPlayingFinaleOutro;
+        private bool _inFinaleRange;
+        private GameObject? _finaleBeaconGo;
+        private int _dialogueClosedFrame = -1;
+        private Vector3 _playerSpawnPosition = new Vector3(4.5f, -13.5f, 0f);
         private GameRecord? _pendingVictoryRecord;
+
+        public bool WasDialogueClosedThisFrame => Time.frameCount <= _dialogueClosedFrame;
 
         private void Awake()
         {
             string dialoguesDir = Path.Combine(Application.streamingAssetsPath, "Dialogues");
             string recordsPath = Path.Combine(Application.persistentDataPath, "records.txt");
-            Engine = new GameEngine(dialoguesDir, recordsPath);
+            string sqliteDbPath = Path.Combine(Application.persistentDataPath, "chubiki.db");
+            Engine = new GameEngine(dialoguesDir, recordsPath, sqliteDbPath);
             Engine.OnChubikOffended += HandleChubikOffended;
+            if (Engine.SqliteStore != null)
+            {
+                Debug.Log($"[SQL] База данных ({(Engine.SqliteStore.IsSqliteActive ? "SQLite активна" : "резерв records.txt")}): {sqliteDbPath}");
+            }
 
             if (choiceButton0 != null) choiceButton0.onClick.AddListener(() => SelectChoice(0));
             if (choiceButton1 != null) choiceButton1.onClick.AddListener(() => SelectChoice(1));
 
             if (challengeController == null) challengeController = FindFirstObjectByType<ChubikChallenge2D>();
+            if (cameraFollow == null) cameraFollow = FindFirstObjectByType<CameraFollow2D>();
             if (butterflyItem == null) butterflyItem = FindFirstObjectByType<ButterflyPickup2D>();
             if (playerTransform == null && playerMovement != null) playerTransform = playerMovement.transform;
             if (playerTransform == null)
@@ -77,6 +94,17 @@ namespace Chubiki.UnityBridge
             {
                 allNpcs = FindObjectsByType<ChubikNPC2D>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             }
+
+            if (playerTransform != null)
+            {
+                _playerSpawnPosition = playerTransform.position;
+            }
+
+            if (registrationPodiumTransform == null)
+            {
+                GameObject? regObj = GameObject.Find("RegistrationSpots");
+                if (regObj != null) registrationPodiumTransform = regObj.transform;
+            }
         }
 
         private void OnDestroy()
@@ -87,6 +115,14 @@ namespace Chubiki.UnityBridge
             }
         }
 
+        public void SetChallengeFocusHud(bool active, bool hideMinimap = false)
+        {
+            if (hud != null)
+            {
+                hud.SetChallengeFocusMode(active, hideMinimap);
+            }
+        }
+
         private void HandleChubikOffended(CharacterRole offendedRole)
         {
             if (challengeController != null)
@@ -94,6 +130,7 @@ namespace Chubiki.UnityBridge
                 challengeController.ResetAllChallenges();
             }
 
+            SetChallengeFocusHud(false);
             SetChallengeMovementLock(false);
 
             if (allNpcs != null)
@@ -112,6 +149,7 @@ namespace Chubiki.UnityBridge
             _activeNpc = null;
             _activeCharacter = null;
             _waitingForLinearAdvance = false;
+            _dialogueClosedFrame = Time.frameCount;
             IsDialogueOpen = false;
             SetDialogueBoxVisible(false);
 
@@ -125,8 +163,7 @@ namespace Chubiki.UnityBridge
 
             if (Engine is not null && Engine.IsVictory)
             {
-                _pendingVictoryRecord = Engine.FinalizeVictoryRecord();
-                ShowQuestStatus($"Собрано {Engine.FoundCount}/4! Нажми [E / Пробел], чтобы увидеть итоги!");
+                EnterFinaleStage();
             }
 
             ShowQuickDialogueLine(FormatSpeaker(offendedRole.Name), "Мне слишком обидно... Я ухожу и больше не вернусь.");
@@ -205,7 +242,154 @@ namespace Chubiki.UnityBridge
             if (Engine.IsDefeat)
             {
                 TriggerDefeatScreen();
+                return;
             }
+
+            if (IsReadyForFinale && !IsDialogueOpen && !_isPlayingFinaleOutro && registrationPodiumTransform != null && playerTransform != null)
+            {
+                UpdateFinaleBeacon();
+            }
+        }
+
+        private void EnterFinaleStage()
+        {
+            if (Engine is null)
+            {
+                return;
+            }
+
+            IsReadyForFinale = true;
+            _isPlayingFinaleOutro = false;
+            _inFinaleRange = false;
+
+            EnsureFinaleBeacon();
+            ShowFinaleReminderHint();
+        }
+
+        private void ShowFinaleReminderHint()
+        {
+            if (Engine is null)
+            {
+                return;
+            }
+
+            string msg = Engine.FoundCount >= 4
+                ? "Все 4 Чубика на подиуме! Подойди к компании рядом с бабочкой и нажми [E], чтобы завершить игру!"
+                : $"Оставшиеся Чубики ({Engine.FoundCount}/4) ждут на подиуме! Подойди к подиуму рядом с бабочкой и нажми [E]!";
+            ShowQuestStatus(msg);
+        }
+
+        private void EnsureFinaleBeacon()
+        {
+            if (registrationPodiumTransform == null)
+            {
+                return;
+            }
+
+            if (_finaleBeaconGo == null)
+            {
+                _finaleBeaconGo = new GameObject("FinaleBeacon", typeof(SpriteRenderer));
+                _finaleBeaconGo.transform.localScale = new Vector3(0.14f, 0.14f, 1f);
+                var sr = _finaleBeaconGo.GetComponent<SpriteRenderer>();
+                sr.sprite = finaleArrowSprite;
+                sr.color = new Color(0.95f, 0.36f, 0.52f, 1f);
+                sr.sortingOrder = 12;
+            }
+
+            _finaleBeaconGo.SetActive(true);
+            _finaleBeaconGo.transform.position = registrationPodiumTransform.position + new Vector3(0f, 2.5f, 0f);
+        }
+
+        private void HideFinaleBeacon()
+        {
+            if (_finaleBeaconGo != null)
+            {
+                _finaleBeaconGo.SetActive(false);
+            }
+        }
+
+        private void UpdateFinaleBeacon()
+        {
+            if (registrationPodiumTransform == null || playerTransform == null)
+            {
+                return;
+            }
+
+            if (_finaleBeaconGo != null)
+            {
+                _finaleBeaconGo.SetActive(true);
+                float bob = Mathf.Sin(Time.time * 4f) * 0.18f;
+                _finaleBeaconGo.transform.position = registrationPodiumTransform.position + new Vector3(0f, 2.5f + bob, 0f);
+            }
+
+            float dist = Vector2.Distance(playerTransform.position, registrationPodiumTransform.position);
+            if (dist <= 4.5f)
+            {
+                if (!_inFinaleRange)
+                {
+                    _inFinaleRange = true;
+                    ShowInteractionHint("[E] Завершить игру с компанией на подиуме");
+                }
+
+                if (!WasDialogueClosedThisFrame && Input.GetKeyDown(KeyCode.E))
+                {
+                    TriggerFinaleReunion();
+                }
+            }
+            else if (_inFinaleRange)
+            {
+                _inFinaleRange = false;
+                ShowFinaleReminderHint();
+            }
+        }
+
+        private void TriggerFinaleReunion()
+        {
+            if (Engine is null)
+            {
+                return;
+            }
+
+            IsReadyForFinale = false;
+            _isPlayingFinaleOutro = true;
+            _inFinaleRange = false;
+            HideFinaleBeacon();
+
+            _pendingVictoryRecord = Engine.FinalizeVictoryRecord();
+
+            if (Engine.FoundCount >= 4)
+            {
+                StartDialogueScene("05_outro.json");
+                return;
+            }
+
+            string line = Engine.FoundCount switch
+            {
+                3 => "Трое Чубиков собрались на подиуме, но одного места не хватает...",
+                2 => "На подиуме только двое. Половины компании больше нет...",
+                1 => $"На всём подиуме остался один-единственный Чубик — {GetFavoriteRussianName()}.",
+                _ => "Подиум опустел..."
+            };
+
+            ShowQuickDialogueLine("Рассказчик", line);
+        }
+
+        private string GetFavoriteRussianName()
+        {
+            if (Engine is null)
+            {
+                return "Чубик";
+            }
+
+            for (int i = 0; i < Engine.Chubiks.Count; i++)
+            {
+                if (Engine.Chubiks[i].IsFound)
+                {
+                    return FormatSpeaker(Engine.Chubiks[i].Name);
+                }
+            }
+
+            return "Чубик";
         }
 
         public void SetDifficulty(DifficultyLevel level) => initialDifficulty = level;
@@ -237,6 +421,7 @@ namespace Chubiki.UnityBridge
 
             string reason = Engine.GetDefeatReason() ?? "Ты обидел всех Чубиков, они больше не вернутся.";
             if (challengeController != null) challengeController.ResetAllChallenges();
+            SetChallengeFocusHud(false);
             Engine.SetActiveChubik(null);
             Engine.StopSession();
 
@@ -248,6 +433,10 @@ namespace Chubiki.UnityBridge
             _isQuickLineMode = false;
             _waitingForLinearAdvance = false;
             _challengeMovementLocked = false;
+            IsReadyForFinale = false;
+            _isPlayingFinaleOutro = false;
+            _inFinaleRange = false;
+            HideFinaleBeacon();
             IsDialogueOpen = false;
 
             SetMovementLocked(true);
@@ -341,6 +530,7 @@ namespace Chubiki.UnityBridge
             IsPaused = false;
             Time.timeScale = 1f;
             if (challengeController != null) challengeController.ResetAllChallenges();
+            SetChallengeFocusHud(false);
             Engine?.SetActiveChubik(null);
             Engine?.StopSession();
             _activeCharacter = null;
@@ -349,6 +539,10 @@ namespace Chubiki.UnityBridge
             _isQuickLineMode = false;
             _waitingForLinearAdvance = false;
             _challengeMovementLocked = false;
+            IsReadyForFinale = false;
+            _isPlayingFinaleOutro = false;
+            _inFinaleRange = false;
+            HideFinaleBeacon();
             IsDialogueOpen = false;
 
             SetDialogueBoxVisible(false);
@@ -369,7 +563,7 @@ namespace Chubiki.UnityBridge
 
             try
             {
-                return Engine.RecordManager.LoadTopRecords();
+                return Engine.LoadTopRecords(5);
             }
             catch (ChubikiGameException ex)
             {
@@ -377,6 +571,8 @@ namespace Chubiki.UnityBridge
                 return Array.Empty<GameRecord>();
             }
         }
+
+        public int GetRegisteredPlayerCount() => Engine?.GetRegisteredPlayerCount() ?? 0;
 
         public void ShowInteractionHint(string text)
         {
@@ -410,11 +606,13 @@ namespace Chubiki.UnityBridge
         private void CloseQuickLine()
         {
             _isQuickLineMode = false;
+            _dialogueClosedFrame = Time.frameCount;
             IsDialogueOpen = false;
             SetDialogueBoxVisible(false);
 
             if (_pendingVictoryRecord is not null)
             {
+                _isPlayingFinaleOutro = false;
                 GameRecord victoryRecord = _pendingVictoryRecord;
                 _pendingVictoryRecord = null;
                 ShowVictoryScreen(victoryRecord);
@@ -485,11 +683,7 @@ namespace Chubiki.UnityBridge
 
                 if (Engine.IsVictory)
                 {
-                    _pendingVictoryRecord = Engine.FinalizeVictoryRecord();
-                    string msg = Engine.FoundCount >= 4
-                        ? "Все 4 Чубика собраны! Нажми [E / Пробел], чтобы увидеть итоги!"
-                        : $"Собрано {Engine.FoundCount}/4! Нажми [E / Пробел], чтобы увидеть итоги!";
-                    ShowQuestStatus(msg);
+                    EnterFinaleStage();
                 }
             }
         }
@@ -497,6 +691,11 @@ namespace Chubiki.UnityBridge
         private void ResetWorldForNewSession()
         {
             _challengeMovementLocked = false;
+            IsReadyForFinale = false;
+            _isPlayingFinaleOutro = false;
+            _inFinaleRange = false;
+            HideFinaleBeacon();
+            SetChallengeFocusHud(false);
 
             if (challengeController != null)
             {
@@ -521,12 +720,17 @@ namespace Chubiki.UnityBridge
 
             if (playerTransform != null)
             {
-                playerTransform.position = Vector3.zero;
+                playerTransform.position = _playerSpawnPosition;
                 Rigidbody2D? rb = playerTransform.GetComponent<Rigidbody2D>();
                 if (rb != null)
                 {
                     rb.linearVelocity = Vector2.zero;
                 }
+            }
+
+            if (cameraFollow != null)
+            {
+                cameraFollow.SnapToTarget();
             }
         }
 
@@ -668,8 +872,19 @@ namespace Chubiki.UnityBridge
             _activeCharacter = null;
             _activeNpc = null;
             _waitingForLinearAdvance = false;
+            _dialogueClosedFrame = Time.frameCount;
             IsDialogueOpen = false;
             SetDialogueBoxVisible(false);
+
+            if (_isPlayingFinaleOutro && _pendingVictoryRecord is not null)
+            {
+                _isPlayingFinaleOutro = false;
+                GameRecord rec = _pendingVictoryRecord;
+                _pendingVictoryRecord = null;
+                ShowVictoryScreen(rec);
+                return;
+            }
+
             SetMovementLocked(_challengeMovementLocked);
         }
 

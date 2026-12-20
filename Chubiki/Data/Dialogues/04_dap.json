@@ -8,15 +8,24 @@
       "text": "Мне было интересно что там",
       "hint": "Дап в радостном настроении на цветочной поляне — позови его к друзьям.",
       "moodDelta": 5,
+      "nextNodeId": "dap_meadow",
+      "choices": []
+    },
+    {
+      "id": "dap_meadow",
+      "speaker": "Dap",
+      "text": "Я засмотрелся на эту цветочную поляну и совсем забыл про время! Тут так спокойно... А как там остальные? Плоб, Блим и Нано не потерялись?",
+      "hint": "Расскажи Дапу, что друзья ждут его у регистрации.",
+      "moodDelta": 0,
       "choices": [
         {
           "text": "Вернись к друзьям, все уже заждались тебя",
-          "nextNodeId": null,
+          "nextNodeId": "dap_hills_warn",
           "persuadeNextNodeId": "dap_persuade",
           "persuadeMoodDelta": -12,
           "isNegative": false,
           "moodDelta": 8,
-          "triggerChallengeId": "DapHills"
+          "triggerChallengeId": null
         },
         {
           "text": "Некогда сидеть в цветах, уходи обратно",
@@ -25,6 +34,30 @@
           "isNegative": true,
           "moodDelta": -25,
           "triggerChallengeId": "DapHills"
+        }
+      ]
+    },
+    {
+      "id": "dap_hills_warn",
+      "speaker": "Dap",
+      "text": "Ура! Я так рад вернуться к ребятам! Только когда я волнуюсь от радости, вокруг сами начинают вылезать холмы из-под земли... Поможешь мне через них пройти?",
+      "hint": "Обходи или расчищай холмы на [E / Пробел] и веди Дапа к друзьям.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Конечно! Вместе мы справимся — пойдём к регистрации!",
+          "nextNodeId": null,
+          "isNegative": false,
+          "moodDelta": 5,
+          "triggerChallengeId": "DapHills"
+        },
+        {
+          "text": "Сам разбирайся со своими холмами.",
+          "nextNodeId": "dap_persuade",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -25,
+          "triggerChallengeId": null
         }
       ]
     },
@@ -40,7 +73,7 @@
           "nextNodeId": null,
           "isNegative": false,
           "moodDelta": 8,
-          "triggerChallengeId": null
+          "triggerChallengeId": "DapHills"
         },
         {
           "text": "Они злятся, потому что ты всё испортил.",
