@@ -1031,7 +1031,6 @@ namespace Chubiki.UnityEditorTools
             SetObjRef(chSo, "blimNpc", blimNpc);
             SetObjRef(chSo, "nanoNpc", nanoNpc);
             SetObjRef(chSo, "dapNpc", dapNpc);
-            SetObjRef(chSo, "butterfly", butterflyComp);
             chSo.ApplyModifiedProperties();
 
             // 4. Wire challengeController on all 4 NPCs and butterflyItem on Plob_NPC
@@ -1966,7 +1965,7 @@ namespace Chubiki.UnityEditorTools
             if (AssetImporter.GetAtPath(assetPath) is TextureImporter importer)
             {
                 importer.textureType = TextureImporterType.Sprite;
-                importer.spritePixelsToUnits = 100f;
+                importer.spritePixelsPerUnit = 100f;
                 importer.filterMode = FilterMode.Bilinear;
                 importer.wrapMode = TextureWrapMode.Clamp;
                 importer.alphaIsTransparency = true;
@@ -2233,6 +2232,1331 @@ namespace Chubiki.UnityEditorTools
             EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
             EditorSceneManager.SaveOpenScenes();
             Debug.Log("[ChubikiSetup] Финальные реплики всех 4 Чубиков обновлены и сохранены!");
+        }
+
+        [MenuItem("Tools/Chubiki Setup/Polish Visuals, 2D Animations & UI Feel")]
+        public static void PolishVisualsAnimationsAndUiFeel()
+        {
+            // 1. Procedural 2D animations & blinking on all 4 NPCs
+            GameObject? npcRoot = GameObject.Find("ChubiksWorld");
+            int removedMissing = 0;
+            if (npcRoot != null)
+            {
+                foreach (Transform tr in npcRoot.GetComponentsInChildren<Transform>(includeInactive: true))
+                {
+                    if (tr != null) removedMissing += GameObjectUtility.RemoveMonoBehavioursWithMissingScript(tr.gameObject);
+                }
+
+                ConfigureChubikAnimator(
+                    npcRoot.transform.Find("Plob_NPC"),
+                    "Assets/Art/Sprites/PlobMain.png",
+                    "Assets/Art/Sprites/PlobMain1.png",
+                    breatheSpeed: 2.1f,
+                    breatheAmount: 0.032f,
+                    minBlink: 2.8f,
+                    maxBlink: 5.0f);
+                ConfigureChubikAnimator(
+                    npcRoot.transform.Find("Blim_NPC"),
+                    "Assets/Art/Sprites/BlimMain.png",
+                    "Assets/Art/Sprites/BlimMain1.png",
+                    breatheSpeed: 2.5f,
+                    breatheAmount: 0.036f,
+                    minBlink: 2.0f,
+                    maxBlink: 4.0f);
+                ConfigureChubikAnimator(
+                    npcRoot.transform.Find("Nano_NPC"),
+                    "Assets/Art/Sprites/NanoMain.png",
+                    "Assets/Art/Sprites/NanoMain1.png",
+                    breatheSpeed: 3.4f,
+                    breatheAmount: 0.045f,
+                    minBlink: 1.8f,
+                    maxBlink: 3.4f);
+                ConfigureChubikAnimator(
+                    npcRoot.transform.Find("Dap_NPC"),
+                    "Assets/Art/Sprites/PanMain.png",
+                    null,
+                    breatheSpeed: 2.9f,
+                    breatheAmount: 0.048f,
+                    minBlink: 3.0f,
+                    maxBlink: 5.0f);
+            }
+            else
+            {
+                Debug.LogWarning("[ChubikiSetup] Не найден объект ChubiksWorld.");
+            }
+
+            GameObject? canvasGo = GameObject.Find("Canvas");
+            if (canvasGo == null)
+            {
+                Debug.LogError("[ChubikiSetup] Не найден объект Canvas!");
+                return;
+            }
+
+            foreach (Transform tr in canvasGo.GetComponentsInChildren<Transform>(includeInactive: true))
+            {
+                if (tr != null) removedMissing += GameObjectUtility.RemoveMonoBehavioursWithMissingScript(tr.gameObject);
+            }
+
+            if (removedMissing > 0)
+            {
+                Debug.Log($"[ChubikiSetup] Удалено устаревших ссылок MissingScript: {removedMissing}");
+            }
+
+            // 2. Smooth unscaled panel transitions (fade + scale)
+            string[] panelNames =
+            {
+                "DialogueBoxPanel",
+                "DifficultySelectPanel",
+                "RulesPanel",
+                "SavesPanel",
+                "PauseMenuPanel",
+                "VictoryPanel",
+                "DefeatPanel"
+            };
+
+            for (int i = 0; i < panelNames.Length; i++)
+            {
+                Transform? panelTr = canvasGo.transform.Find(panelNames[i]);
+                if (panelTr != null)
+                {
+                    EnsurePanelTransition(panelTr.gameObject);
+                }
+            }
+
+            Transform? loginCardTr = canvasGo.transform.Find("IntroRegistrationPanel/LoginCard");
+            if (loginCardTr != null)
+            {
+                EnsurePanelTransition(loginCardTr.gameObject);
+            }
+
+            // 3. Tactile hover/press feel on every Button under Canvas
+            Button[] buttons = canvasGo.GetComponentsInChildren<Button>(includeInactive: true);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                Button btn = buttons[i];
+                if (btn != null && btn.GetComponent<UiButtonFeel2D>() == null)
+                {
+                    Undo.AddComponent<UiButtonFeel2D>(btn.gameObject);
+                }
+            }
+
+            // 4. Joyful idle bounce on Victory mascots
+            Transform? victoryGroup = canvasGo.transform.Find("VictoryPanel/VictoryChubiksGroup");
+            if (victoryGroup != null)
+            {
+                for (int i = 0; i < victoryGroup.childCount; i++)
+                {
+                    Transform child = victoryGroup.GetChild(i);
+                    if (child != null && child.GetComponent<UiMascotBounce2D>() == null)
+                    {
+                        Undo.AddComponent<UiMascotBounce2D>(child.gameObject);
+                    }
+                }
+            }
+
+            // 5. Art Bible styling: soft pastel HUD cards, ALL-PINK DialogueBoxPanel with white text & rounded Nunito font
+            Color dialogPink = new Color(0.925f, 0.431f, 0.498f, 0.98f);  // #EC6E7F
+            Color dialogBorderWhite = new Color(1.00f, 1.00f, 1.00f, 0.85f);
+            Color dialogHeaderLight = new Color(1.00f, 0.82f, 0.86f, 0.65f);
+            Color dialogHintWhite = new Color(1.00f, 1.00f, 1.00f, 0.88f);
+            Color hudCreamFill = new Color(1.00f, 0.976f, 0.969f, 0.95f); // #FFF9F7
+            Color minimapFill = new Color(1.00f, 0.976f, 0.969f, 0.94f);  // #FFF9F7
+            Color coralBorder = new Color(0.96f, 0.545f, 0.557f, 1.0f);   // #F58B8E
+            Color narratorBadge = Color.white;                            // #FFFFFF
+            Color narratorText = new Color(0.122f, 0.106f, 0.141f, 1.0f); // #1F1B24
+            Color choiceFill = new Color(0.839f, 0.329f, 0.408f, 1.0f);   // #D65468
+            Color choiceHover = new Color(0.769f, 0.259f, 0.341f, 1.0f);  // #C44257
+            Color choicePress = new Color(0.682f, 0.204f, 0.282f, 1.0f);  // #AE3448
+            Color choiceBorderWhite = new Color(1.00f, 1.00f, 1.00f, 0.82f);
+            Color darkText = new Color(0.129f, 0.114f, 0.149f, 1.0f);     // #211D26
+            Color timerMuted = new Color(0.42f, 0.345f, 0.376f, 1.0f);    // #6B5860
+            Color shadowColor = new Color(0.20f, 0.12f, 0.16f, 0.16f);
+
+            Sprite? borderSprite = EnsureSlicedSprite(
+                "Assets/Art/UI/KenneyBorders/Double/Border/panel-border-015.png",
+                new Vector4(32f, 32f, 32f, 32f));
+
+            // 5a. TopLeftPanel (larger legible fonts, aligned next to MinimapPanel)
+            Transform? topLeft = canvasGo.transform.Find("TopLeftPanel");
+            if (topLeft != null)
+            {
+                var tlRt = topLeft.GetComponent<RectTransform>();
+                if (tlRt != null)
+                {
+                    Undo.RecordObject(tlRt, "Layout TopLeftPanel");
+                    tlRt.anchorMin = new Vector2(0f, 1f);
+                    tlRt.anchorMax = new Vector2(0f, 1f);
+                    tlRt.pivot = new Vector2(0f, 1f);
+                    tlRt.anchoredPosition = new Vector2(205f, -20f);
+                    tlRt.sizeDelta = new Vector2(660f, 144f);
+                }
+
+                ConfigureTopCornerLabel(
+                    topLeft.Find("ProgressText"),
+                    new Vector2(0f, 1f),
+                    new Vector2(0f, 1f),
+                    new Vector2(18f, -12f),
+                    new Vector2(624f, 40f),
+                    30f,
+                    TextAlignmentOptions.MidlineLeft);
+
+                Transform? progressTr = topLeft.Find("ProgressText");
+                if (progressTr != null)
+                {
+                    var pTmp = progressTr.GetComponent<TMP_Text>();
+                    if (pTmp != null) pTmp.fontStyle = FontStyles.Bold;
+                }
+
+                ConfigureTopCornerLabel(
+                    topLeft.Find("HintText"),
+                    new Vector2(0f, 1f),
+                    new Vector2(0f, 1f),
+                    new Vector2(18f, -54f),
+                    new Vector2(624f, 78f),
+                    24f,
+                    TextAlignmentOptions.TopLeft);
+
+                Transform? hintLblTr = topLeft.Find("HintText");
+                if (hintLblTr != null)
+                {
+                    var hTmp = hintLblTr.GetComponent<TMP_Text>();
+                    if (hTmp != null)
+                    {
+                        hTmp.enableAutoSizing = true;
+                        hTmp.fontSizeMin = 19f;
+                        hTmp.fontSizeMax = 24f;
+                    }
+                }
+
+                SetTmpColor(topLeft.Find("ProgressText"), darkText);
+                SetTmpColor(topLeft.Find("HintText"), darkText);
+
+                if (borderSprite != null)
+                {
+                    EnsureHudBackdrop(topLeft, hudCreamFill, coralBorder, borderSprite, shadowColor);
+                }
+            }
+
+            // 5b. TopRightPanel (symmetric height 144px, larger fonts)
+            Transform? topRight = canvasGo.transform.Find("TopRightPanel");
+            if (topRight != null)
+            {
+                var trRt = topRight.GetComponent<RectTransform>();
+                if (trRt != null)
+                {
+                    Undo.RecordObject(trRt, "Layout TopRightPanel");
+                    trRt.anchorMin = new Vector2(1f, 1f);
+                    trRt.anchorMax = new Vector2(1f, 1f);
+                    trRt.pivot = new Vector2(1f, 1f);
+                    trRt.anchoredPosition = new Vector2(-20f, -20f);
+                    trRt.sizeDelta = new Vector2(390f, 144f);
+                }
+
+                Transform? sliderTr = topRight.Find("MoodSlider");
+                if (sliderTr != null)
+                {
+                    var sliderRt = sliderTr.GetComponent<RectTransform>();
+                    if (sliderRt != null)
+                    {
+                        Undo.RecordObject(sliderRt, "Layout MoodSlider");
+                        sliderRt.anchorMin = new Vector2(1f, 1f);
+                        sliderRt.anchorMax = new Vector2(1f, 1f);
+                        sliderRt.pivot = new Vector2(1f, 1f);
+                        sliderRt.anchoredPosition = new Vector2(-18f, -16f);
+                        sliderRt.sizeDelta = new Vector2(354f, 26f);
+                    }
+                }
+
+                ConfigureTopCornerLabel(
+                    topRight.Find("MoodLabelText"),
+                    new Vector2(1f, 1f),
+                    new Vector2(1f, 1f),
+                    new Vector2(-18f, -50f),
+                    new Vector2(354f, 38f),
+                    24f,
+                    TextAlignmentOptions.MidlineRight);
+
+                Transform? moodLblTr = topRight.Find("MoodLabelText");
+                if (moodLblTr != null)
+                {
+                    var mTmp = moodLblTr.GetComponent<TMP_Text>();
+                    if (mTmp != null)
+                    {
+                        mTmp.fontStyle = FontStyles.Bold;
+                        mTmp.enableAutoSizing = true;
+                        mTmp.fontSizeMin = 18f;
+                        mTmp.fontSizeMax = 24f;
+                    }
+                }
+
+                ConfigureTopCornerLabel(
+                    topRight.Find("TimerText"),
+                    new Vector2(1f, 1f),
+                    new Vector2(1f, 1f),
+                    new Vector2(-18f, -92f),
+                    new Vector2(354f, 36f),
+                    24f,
+                    TextAlignmentOptions.MidlineRight);
+
+                SetTmpColor(topRight.Find("MoodLabelText"), darkText);
+                SetTmpColor(topRight.Find("TimerText"), timerMuted);
+
+                if (borderSprite != null)
+                {
+                    EnsureHudBackdrop(topRight, hudCreamFill, coralBorder, borderSprite, shadowColor);
+                }
+            }
+
+            // 5c. MinimapPanel matching cream & coral style + isolated sub-Canvas (prevents full-Canvas rebuilds while walking)
+            Transform? minimapTr = canvasGo.transform.Find("MinimapPanel");
+            if (minimapTr != null)
+            {
+                if (minimapTr.GetComponent<Canvas>() == null)
+                {
+                    Undo.AddComponent<Canvas>(minimapTr.gameObject);
+                }
+
+                var mmImg = minimapTr.GetComponent<Image>();
+                if (mmImg != null)
+                {
+                    Undo.RecordObject(mmImg, "Style MinimapPanel Fill");
+                    mmImg.color = minimapFill;
+                }
+
+                EnsureSoftShadow(minimapTr.gameObject, shadowColor);
+                Transform? mmBorder = minimapTr.Find("BorderFrame");
+                if (mmBorder == null) mmBorder = minimapTr.Find("Border");
+                if (mmBorder != null)
+                {
+                    var bImg = mmBorder.GetComponent<Image>();
+                    if (bImg != null)
+                    {
+                        Undo.RecordObject(bImg, "Style MinimapPanel Border");
+                        bImg.color = coralBorder;
+                    }
+                }
+                else if (borderSprite != null)
+                {
+                    EnsureBorderFrame(minimapTr, "BorderFrame", borderSprite, coralBorder, Vector2.zero, Vector2.zero, 4.5f);
+                }
+            }
+
+            // 5d. Redesigned fixed-pixel DialogueBoxPanel (1460x340 at bottom center, zero drift)
+            Transform? boxTr = canvasGo.transform.Find("DialogueBoxPanel");
+            if (boxTr != null)
+            {
+                var boxRt = boxTr.GetComponent<RectTransform>();
+                if (boxRt != null)
+                {
+                    Undo.RecordObject(boxRt, "Layout DialogueBoxPanel Fixed Grid");
+                    boxRt.anchorMin = new Vector2(0.5f, 0f);
+                    boxRt.anchorMax = new Vector2(0.5f, 0f);
+                    boxRt.pivot = new Vector2(0.5f, 0f);
+                    boxRt.anchoredPosition = new Vector2(0f, 28f);
+                    boxRt.sizeDelta = new Vector2(1460f, 340f);
+                }
+
+                var boxImg = boxTr.GetComponent<Image>();
+                if (boxImg != null)
+                {
+                    Undo.RecordObject(boxImg, "Style DialogueBoxPanel Pink Fill");
+                    boxImg.sprite = null;
+                    boxImg.color = dialogPink;
+                }
+
+                Shadow? boxShadow = boxTr.GetComponent<Shadow>();
+                if (boxShadow == null)
+                {
+                    boxShadow = Undo.AddComponent<Shadow>(boxTr.gameObject);
+                }
+
+                boxShadow.effectDistance = new Vector2(0f, -6f);
+                boxShadow.effectColor = shadowColor;
+                boxShadow.useGraphicAlpha = true;
+
+                if (borderSprite != null)
+                {
+                    EnsureBorderFrame(boxTr, "BorderFrame", borderSprite, dialogBorderWhite, Vector2.zero, Vector2.zero, 3.5f);
+                }
+
+                // Decorative light-pink bar inside DialogueBoxPanel
+                Transform? accentTr = boxTr.Find("HeaderAccentBar");
+                GameObject accentGo = accentTr != null
+                    ? accentTr.gameObject
+                    : new GameObject("HeaderAccentBar", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                if (accentTr == null)
+                {
+                    Undo.RegisterCreatedObjectUndo(accentGo, "Create HeaderAccentBar");
+                    accentGo.transform.SetParent(boxTr, worldPositionStays: false);
+                }
+
+                var accentRt = accentGo.GetComponent<RectTransform>();
+                if (accentRt != null)
+                {
+                    accentRt.anchorMin = new Vector2(0f, 1f);
+                    accentRt.anchorMax = new Vector2(1f, 1f);
+                    accentRt.pivot = new Vector2(0.5f, 1f);
+                    accentRt.offsetMin = new Vector2(6f, -8f);
+                    accentRt.offsetMax = new Vector2(-6f, -2f);
+                }
+
+                var accentImg = accentGo.GetComponent<Image>();
+                if (accentImg != null)
+                {
+                    accentImg.sprite = null;
+                    accentImg.color = dialogHeaderLight;
+                    accentImg.raycastTarget = false;
+                }
+
+                // Floating white SpeakerBadge tab on top-left edge (never overlaps dialogue body)
+                Transform? badgeTr = boxTr.Find("SpeakerBadge");
+                GameObject badgeGo = badgeTr != null
+                    ? badgeTr.gameObject
+                    : new GameObject("SpeakerBadge", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                if (badgeTr == null)
+                {
+                    Undo.RegisterCreatedObjectUndo(badgeGo, "Create SpeakerBadge");
+                    badgeGo.transform.SetParent(boxTr, worldPositionStays: false);
+                }
+
+                var badgeRt = badgeGo.GetComponent<RectTransform>();
+                if (badgeRt != null)
+                {
+                    badgeRt.anchorMin = new Vector2(0f, 1f);
+                    badgeRt.anchorMax = new Vector2(0f, 1f);
+                    badgeRt.pivot = new Vector2(0f, 0.5f);
+                    badgeRt.anchoredPosition = new Vector2(36f, 2f);
+                    badgeRt.sizeDelta = new Vector2(310f, 56f);
+                }
+
+                var badgeImg = badgeGo.GetComponent<Image>();
+                if (badgeImg != null)
+                {
+                    badgeImg.sprite = null;
+                    badgeImg.color = narratorBadge;
+                    badgeImg.raycastTarget = false;
+                }
+
+                if (borderSprite != null)
+                {
+                    EnsureBorderFrame(badgeGo.transform, "BorderFrame", borderSprite, dialogPink, Vector2.zero, Vector2.zero, 4.5f);
+                }
+
+                EnsureSoftShadow(badgeGo, shadowColor);
+
+                // Wire dialogueSpeakerBadge & attach procedural ChubikiAudioManager2D on GameManager
+                GameObject? gmObj = GameObject.Find("GameManager");
+                if (gmObj != null)
+                {
+                    StoryController? sc = gmObj.GetComponent<StoryController>();
+                    if (sc != null && badgeImg != null)
+                    {
+                        var scSo = new SerializedObject(sc);
+                        SetObjRef(scSo, "dialogueSpeakerBadge", badgeImg);
+                        scSo.ApplyModifiedProperties();
+                        EditorUtility.SetDirty(sc);
+                    }
+
+                    if (gmObj.GetComponent<ChubikiAudioManager2D>() == null)
+                    {
+                        Undo.AddComponent<ChubikiAudioManager2D>(gmObj);
+                    }
+                }
+
+                Transform? speakerTr = boxTr.Find("SpeakerNameText");
+                if (speakerTr != null)
+                {
+                    var spRt = speakerTr.GetComponent<RectTransform>();
+                    if (spRt != null)
+                    {
+                        spRt.anchorMin = new Vector2(0f, 1f);
+                        spRt.anchorMax = new Vector2(0f, 1f);
+                        spRt.pivot = new Vector2(0f, 0.5f);
+                        spRt.anchoredPosition = new Vector2(36f, 2f);
+                        spRt.sizeDelta = new Vector2(310f, 56f);
+                    }
+
+                    var spTmp = speakerTr.GetComponent<TMP_Text>();
+                    if (spTmp != null)
+                    {
+                        Undo.RecordObject(spTmp, "Style SpeakerNameText");
+                        spTmp.fontSize = 32f;
+                        spTmp.enableAutoSizing = true;
+                        spTmp.fontSizeMin = 22f;
+                        spTmp.fontSizeMax = 32f;
+                        spTmp.fontStyle = FontStyles.Bold;
+                        spTmp.alignment = TextAlignmentOptions.Center;
+                        spTmp.color = narratorText;
+                    }
+                }
+
+                Transform? hintTr = boxTr.Find("DialogueNextHintText");
+                if (hintTr != null)
+                {
+                    var hRt = hintTr.GetComponent<RectTransform>();
+                    if (hRt != null)
+                    {
+                        hRt.anchorMin = new Vector2(1f, 1f);
+                        hRt.anchorMax = new Vector2(1f, 1f);
+                        hRt.pivot = new Vector2(1f, 1f);
+                        hRt.anchoredPosition = new Vector2(-36f, -14f);
+                        hRt.sizeDelta = new Vector2(480f, 36f);
+                    }
+
+                    var hintTmp = hintTr.GetComponent<TMP_Text>();
+                    if (hintTmp != null)
+                    {
+                        Undo.RecordObject(hintTmp, "Style DialogueNextHintText");
+                        hintTmp.fontSize = 22f;
+                        hintTmp.alignment = TextAlignmentOptions.MidlineRight;
+                        hintTmp.color = dialogHintWhite;
+                    }
+                }
+
+                Transform? bodyTr = boxTr.Find("DialogueText");
+                if (bodyTr != null)
+                {
+                    var bRt = bodyTr.GetComponent<RectTransform>();
+                    if (bRt != null)
+                    {
+                        bRt.anchorMin = new Vector2(0f, 1f);
+                        bRt.anchorMax = new Vector2(1f, 1f);
+                        bRt.pivot = new Vector2(0.5f, 1f);
+                        bRt.offsetMin = new Vector2(40f, -176f);
+                        bRt.offsetMax = new Vector2(-40f, -50f);
+                    }
+
+                    var bodyTmp = bodyTr.GetComponent<TMP_Text>();
+                    if (bodyTmp != null)
+                    {
+                        Undo.RecordObject(bodyTmp, "Style DialogueText");
+                        bodyTmp.fontSize = 30f;
+                        bodyTmp.enableAutoSizing = true;
+                        bodyTmp.fontSizeMin = 22f;
+                        bodyTmp.fontSizeMax = 30f;
+                        bodyTmp.lineSpacing = 6f;
+                        bodyTmp.alignment = TextAlignmentOptions.TopLeft;
+                        bodyTmp.textWrappingMode = TextWrappingModes.Normal;
+                        bodyTmp.color = Color.white;
+                    }
+                }
+
+                // Fixed bottom choice buttons (deep pink with white border & crisp white text)
+                LayoutFixedChoiceButton(boxTr.Find("ChoiceBtn_0"), 92f, 154f, choiceFill, choiceHover, choicePress, choiceBorderWhite, Color.white, borderSprite);
+                LayoutFixedChoiceButton(boxTr.Find("ChoiceBtn_1"), 20f, 82f, choiceFill, choiceHover, choicePress, choiceBorderWhite, Color.white, borderSprite);
+
+                // Deterministic layer order inside DialogueBoxPanel
+                SetSiblingIfExists(boxTr.Find("BorderFrame"), 0);
+                SetSiblingIfExists(boxTr.Find("HeaderAccentBar"), 1);
+                SetSiblingIfExists(boxTr.Find("SpeakerBadge"), 2);
+                SetSiblingIfExists(boxTr.Find("SpeakerNameText"), 3);
+                SetSiblingIfExists(boxTr.Find("DialogueNextHintText"), 4);
+                SetSiblingIfExists(boxTr.Find("DialogueText"), 5);
+                SetSiblingIfExists(boxTr.Find("ChoiceBtn_0"), 6);
+                SetSiblingIfExists(boxTr.Find("ChoiceBtn_1"), 7);
+            }
+
+            // 5e. Enlarge fonts, build centered scrollable 100-record table & apply rounded Nunito-SemiBold TMP font across the entire Canvas
+            EnlargeSecondaryPanelFonts(canvasGo.transform);
+            TMP_FontAsset? roundedFont = EnsureRoundedTmpFontAsset();
+            BuildScrollableRecordsTable(canvasGo, borderSprite, roundedFont);
+            int fontUpdatedCount = 0;
+            if (roundedFont != null)
+            {
+                TMP_Text[] allTexts = canvasGo.GetComponentsInChildren<TMP_Text>(includeInactive: true);
+                for (int i = 0; i < allTexts.Length; i++)
+                {
+                    TMP_Text txt = allTexts[i];
+                    if (txt != null && txt.font != roundedFont)
+                    {
+                        Undo.RecordObject(txt, "Apply Rounded Nunito Font");
+                        txt.font = roundedFont;
+                        fontUpdatedCount++;
+                    }
+                }
+            }
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log($"[ChubikiSetup] Готово: розовое окно диалога с белым текстом, округлый шрифт Nunito ({fontUpdatedCount} текстов), процедурный звук (ChubikiAudioManager2D), SpeakerBadge и плавные анимации ({panelNames.Length} панелей, {buttons.Length} кнопок)!");
+        }
+
+        private static TMP_FontAsset? EnsureRoundedTmpFontAsset()
+        {
+            const string targetAssetPath = "Assets/Art/Fonts/ChubikiRounded SDF.asset";
+            TMP_FontAsset? existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(targetAssetPath);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            string[] candidates =
+            {
+                "Assets/Art/Fonts/Nunito-SemiBold.ttf",
+                "Assets/Art/Fonts/Nunito.ttf"
+            };
+
+            Font? sourceFont = null;
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                sourceFont = AssetDatabase.LoadAssetAtPath<Font>(candidates[i]);
+                if (sourceFont != null)
+                {
+                    break;
+                }
+            }
+
+            if (sourceFont == null && Directory.Exists("Assets/Art/Fonts"))
+            {
+                string[] files = Directory.GetFiles("Assets/Art/Fonts", "*.ttf");
+                if (files.Length > 0)
+                {
+                    sourceFont = AssetDatabase.LoadAssetAtPath<Font>(files[0].Replace('\\', '/'));
+                }
+            }
+
+            if (sourceFont == null)
+            {
+                Debug.LogWarning("[ChubikiSetup] Не найден TTF-файл шрифта в Assets/Art/Fonts/.");
+                return null;
+            }
+
+            TMP_FontAsset? fontAsset = TMP_FontAsset.CreateFontAsset(
+                sourceFont,
+                72,
+                7,
+                UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA,
+                1024,
+                1024,
+                AtlasPopulationMode.Dynamic,
+                enableMultiAtlasSupport: true);
+
+            if (fontAsset == null)
+            {
+                Debug.LogWarning("[ChubikiSetup] Не удалось создать TMP_FontAsset из " + sourceFont.name);
+                return null;
+            }
+
+            fontAsset.name = "ChubikiRounded SDF";
+            AssetDatabase.CreateAsset(fontAsset, targetAssetPath);
+
+            if (fontAsset.material != null)
+            {
+                fontAsset.material.name = fontAsset.name + " Material";
+                AssetDatabase.AddObjectToAsset(fontAsset.material, fontAsset);
+            }
+
+            if (fontAsset.atlasTexture != null)
+            {
+                fontAsset.atlasTexture.name = fontAsset.name + " Atlas";
+                AssetDatabase.AddObjectToAsset(fontAsset.atlasTexture, fontAsset);
+            }
+
+            EditorUtility.SetDirty(fontAsset);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[ChubikiSetup] Создан округлый SDF-шрифт: {targetAssetPath} (из {sourceFont.name}).");
+            return fontAsset;
+        }
+
+        private static void BuildScrollableRecordsTable(
+            GameObject canvasGo,
+            Sprite? borderSprite,
+            TMP_FontAsset? roundedFont)
+        {
+            Transform? savesTr = canvasGo.transform.Find("SavesPanel");
+            if (savesTr == null)
+            {
+                return;
+            }
+
+            MainMenuController2D? menuCtrl = canvasGo.GetComponent<MainMenuController2D>();
+            Color cardPink = new Color(0.925f, 0.431f, 0.498f, 0.98f);   // #EC6E7F
+            Color headerPink = new Color(0.831f, 0.322f, 0.400f, 1.0f);  // #D45266
+            Color whiteSoft = new Color(1f, 1f, 1f, 0.85f);
+            Color shadowColor = new Color(0.20f, 0.12f, 0.16f, 0.18f);
+
+            // 1. Centered EndingCard (1220x760)
+            GameObject cardGo = EnsureUiChild(savesTr, "EndingCard", typeof(Image));
+            cardGo.transform.SetSiblingIndex(0);
+            var cardRt = cardGo.GetComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.anchoredPosition = Vector2.zero;
+            cardRt.sizeDelta = new Vector2(1220f, 760f);
+
+            var cardImg = cardGo.GetComponent<Image>();
+            cardImg.sprite = null;
+            cardImg.color = cardPink;
+            cardImg.raycastTarget = false;
+            EnsureSoftShadow(cardGo, shadowColor);
+
+            if (borderSprite != null)
+            {
+                EnsureBorderFrame(cardGo.transform, "BorderFrame", borderSprite, whiteSoft, Vector2.zero, Vector2.zero, 3.5f);
+            }
+
+            // 2. TitleText inside card top
+            Transform? titleTr = savesTr.Find("TitleText");
+            if (titleTr == null) titleTr = cardGo.transform.Find("TitleText");
+            if (titleTr != null)
+            {
+                titleTr.SetParent(cardGo.transform, worldPositionStays: false);
+                var tRt = titleTr.GetComponent<RectTransform>();
+                tRt.anchorMin = new Vector2(0.5f, 0.5f);
+                tRt.anchorMax = new Vector2(0.5f, 0.5f);
+                tRt.pivot = new Vector2(0.5f, 0.5f);
+                tRt.anchoredPosition = new Vector2(0f, 326f);
+                tRt.sizeDelta = new Vector2(1080f, 50f);
+
+                var tTmp = titleTr.GetComponent<TMP_Text>();
+                if (tTmp != null)
+                {
+                    tTmp.text = "ТАБЛИЦА РЕКОРДОВ (ДО 100)";
+                    tTmp.fontSize = 36f;
+                    tTmp.fontStyle = FontStyles.Bold;
+                    tTmp.alignment = TextAlignmentOptions.Center;
+                    tTmp.color = Color.white;
+                    if (roundedFont != null) tTmp.font = roundedFont;
+                }
+            }
+
+            // Hide legacy static SavesListText
+            Transform? oldListTr = savesTr.Find("SavesListText");
+            if (oldListTr != null)
+            {
+                oldListTr.gameObject.SetActive(false);
+            }
+
+            // 3. Subtitle meta text (players count & loaded records)
+            GameObject metaGo = EnsureUiChild(cardGo.transform, "SavesMetaText", typeof(TextMeshProUGUI));
+            var metaRt = metaGo.GetComponent<RectTransform>();
+            metaRt.anchorMin = new Vector2(0.5f, 0.5f);
+            metaRt.anchorMax = new Vector2(0.5f, 0.5f);
+            metaRt.pivot = new Vector2(0.5f, 0.5f);
+            metaRt.anchoredPosition = new Vector2(0f, 282f);
+            metaRt.sizeDelta = new Vector2(1080f, 34f);
+
+            var metaTmp = metaGo.GetComponent<TextMeshProUGUI>();
+            metaTmp.text = "Показано записей: 0 (до 100)";
+            metaTmp.fontSize = 22f;
+            metaTmp.alignment = TextAlignmentOptions.Center;
+            metaTmp.color = new Color(1f, 1f, 1f, 0.90f);
+            metaTmp.raycastTarget = false;
+            if (roundedFont != null) metaTmp.font = roundedFont;
+
+            // 4. Fixed table header matching row column anchors
+            GameObject headerGo = EnsureUiChild(cardGo.transform, "TableHeader", typeof(Image));
+            var headerRt = headerGo.GetComponent<RectTransform>();
+            headerRt.anchorMin = new Vector2(0.5f, 0.5f);
+            headerRt.anchorMax = new Vector2(0.5f, 0.5f);
+            headerRt.pivot = new Vector2(0.5f, 0.5f);
+            headerRt.anchoredPosition = new Vector2(-12f, 232f);
+            headerRt.sizeDelta = new Vector2(1096f, 44f);
+
+            var headerImg = headerGo.GetComponent<Image>();
+            headerImg.sprite = null;
+            headerImg.color = headerPink;
+            headerImg.raycastTarget = false;
+
+            CreateHeaderCell(headerGo.transform, "H_Rank", "#", 0.00f, 0.06f, TextAlignmentOptions.Center, roundedFont);
+            CreateHeaderCell(headerGo.transform, "H_Player", "Игрок", 0.06f, 0.25f, TextAlignmentOptions.MidlineLeft, roundedFont);
+            CreateHeaderCell(headerGo.transform, "H_Ending", "Концовка", 0.25f, 0.57f, TextAlignmentOptions.MidlineLeft, roundedFont);
+            CreateHeaderCell(headerGo.transform, "H_Found", "Собрано", 0.57f, 0.70f, TextAlignmentOptions.Center, roundedFont);
+            CreateHeaderCell(headerGo.transform, "H_Time", "Время", 0.70f, 0.85f, TextAlignmentOptions.Center, roundedFont);
+            CreateHeaderCell(headerGo.transform, "H_Diff", "Сложность", 0.85f, 1.00f, TextAlignmentOptions.Center, roundedFont);
+
+            // 5. ScrollView (Viewport + RectMask2D + Content + Permanent WHITE Scrollbar)
+            GameObject scrollGo = EnsureUiChild(cardGo.transform, "RecordsScrollView", typeof(ScrollRect));
+            var scrollRt = scrollGo.GetComponent<RectTransform>();
+            scrollRt.anchorMin = new Vector2(0.5f, 0.5f);
+            scrollRt.anchorMax = new Vector2(0.5f, 0.5f);
+            scrollRt.pivot = new Vector2(0.5f, 0.5f);
+            scrollRt.anchoredPosition = new Vector2(0f, -16f);
+            scrollRt.sizeDelta = new Vector2(1120f, 444f);
+
+            // Viewport receives drag & clips cleanly with RectMask2D
+            GameObject viewportGo = EnsureUiChild(scrollGo.transform, "Viewport", typeof(Image), typeof(RectMask2D));
+            var vpRt = viewportGo.GetComponent<RectTransform>();
+            vpRt.anchorMin = Vector2.zero;
+            vpRt.anchorMax = Vector2.one;
+            vpRt.offsetMin = Vector2.zero;
+            vpRt.offsetMax = new Vector2(-24f, 0f);
+
+            var vpImg = viewportGo.GetComponent<Image>();
+            vpImg.sprite = null;
+            vpImg.color = new Color(0f, 0f, 0f, 0f);
+            vpImg.raycastTarget = true;
+
+            // Content stretches across Viewport width and grows downward
+            GameObject contentGo = EnsureUiChild(viewportGo.transform, "Content", typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            var contentRt = contentGo.GetComponent<RectTransform>();
+            contentRt.anchorMin = new Vector2(0f, 1f);
+            contentRt.anchorMax = new Vector2(1f, 1f);
+            contentRt.pivot = new Vector2(0.5f, 1f);
+            contentRt.offsetMin = Vector2.zero;
+            contentRt.offsetMax = Vector2.zero;
+
+            var vlg = contentGo.GetComponent<VerticalLayoutGroup>();
+            vlg.spacing = 6f;
+            vlg.padding = new RectOffset(4, 4, 4, 4);
+            vlg.childAlignment = TextAnchor.UpperCenter;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = false;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            var csf = contentGo.GetComponent<ContentSizeFitter>();
+            csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            // Vertical Scrollbar with crisp WHITE handle on the right
+            GameObject sbGo = EnsureUiChild(scrollGo.transform, "ScrollbarVertical", typeof(Image), typeof(Scrollbar));
+            var sbRt = sbGo.GetComponent<RectTransform>();
+            sbRt.anchorMin = new Vector2(1f, 0f);
+            sbRt.anchorMax = new Vector2(1f, 1f);
+            sbRt.pivot = new Vector2(1f, 0.5f);
+            sbRt.anchoredPosition = Vector2.zero;
+            sbRt.sizeDelta = new Vector2(14f, 0f);
+
+            var sbTrackImg = sbGo.GetComponent<Image>();
+            sbTrackImg.sprite = null;
+            sbTrackImg.color = new Color(1f, 1f, 1f, 0.22f);
+
+            GameObject slideAreaGo = EnsureUiChild(sbGo.transform, "Sliding Area");
+            var slideRt = slideAreaGo.GetComponent<RectTransform>();
+            slideRt.anchorMin = Vector2.zero;
+            slideRt.anchorMax = Vector2.one;
+            slideRt.offsetMin = new Vector2(2f, 2f);
+            slideRt.offsetMax = new Vector2(-2f, -2f);
+
+            GameObject handleGo = EnsureUiChild(slideAreaGo.transform, "Handle", typeof(Image));
+            var handleRt = handleGo.GetComponent<RectTransform>();
+            handleRt.anchorMin = Vector2.zero;
+            handleRt.anchorMax = Vector2.one;
+            handleRt.offsetMin = Vector2.zero;
+            handleRt.offsetMax = Vector2.zero;
+
+            var handleImg = handleGo.GetComponent<Image>();
+            handleImg.sprite = null;
+            handleImg.color = Color.white;
+
+            var scrollbar = sbGo.GetComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            scrollbar.targetGraphic = handleImg;
+            scrollbar.handleRect = handleRt;
+            scrollbar.transition = Selectable.Transition.ColorTint;
+            scrollbar.colors = new ColorBlock
+            {
+                normalColor = Color.white,
+                highlightedColor = new Color(1.00f, 0.941f, 0.953f, 1f), // #FFF0F3
+                pressedColor = new Color(1.00f, 0.863f, 0.886f, 1f),     // #FFDCE2
+                selectedColor = Color.white,
+                disabledColor = new Color(1f, 1f, 1f, 0.45f),
+                colorMultiplier = 1f,
+                fadeDuration = 0.08f
+            };
+
+            var scrollRect = scrollGo.GetComponent<ScrollRect>();
+            scrollRect.viewport = vpRt;
+            scrollRect.content = contentRt;
+            scrollRect.horizontal = false;
+            scrollRect.vertical = true;
+            scrollRect.movementType = ScrollRect.MovementType.Clamped;
+            scrollRect.scrollSensitivity = 36f;
+            scrollRect.verticalScrollbar = scrollbar;
+            scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+            scrollRect.verticalScrollbarSpacing = 0f;
+
+            // 6. Crisp white Back button at card bottom
+            Transform? backTr = savesTr.Find("Btn_Back");
+            if (backTr == null) backTr = cardGo.transform.Find("Btn_Back");
+            if (backTr != null)
+            {
+                backTr.SetParent(cardGo.transform, worldPositionStays: false);
+                var bRt = backTr.GetComponent<RectTransform>();
+                bRt.anchorMin = new Vector2(0.5f, 0.5f);
+                bRt.anchorMax = new Vector2(0.5f, 0.5f);
+                bRt.pivot = new Vector2(0.5f, 0.5f);
+                bRt.anchoredPosition = new Vector2(0f, -310f);
+                bRt.sizeDelta = new Vector2(260f, 56f);
+
+                var bImg = backTr.GetComponent<Image>();
+                if (bImg != null)
+                {
+                    bImg.sprite = null;
+                    bImg.color = Color.white;
+                }
+
+                var backBtn = backTr.GetComponent<Button>();
+                if (backBtn != null && menuCtrl != null)
+                {
+                    backBtn.transition = Selectable.Transition.ColorTint;
+                    backBtn.colors = new ColorBlock
+                    {
+                        normalColor = Color.white,
+                        highlightedColor = new Color(1.00f, 0.941f, 0.953f, 1f),
+                        pressedColor = new Color(1.00f, 0.863f, 0.886f, 1f),
+                        selectedColor = Color.white,
+                        disabledColor = new Color(1f, 1f, 1f, 0.6f),
+                        colorMultiplier = 1f,
+                        fadeDuration = 0.08f
+                    };
+                    BindButton(backBtn, menuCtrl.OnBackClicked);
+                }
+
+                TMP_Text? lbl = backTr.GetComponentInChildren<TMP_Text>(includeInactive: true);
+                if (lbl != null)
+                {
+                    lbl.text = "Назад";
+                    lbl.fontSize = 28f;
+                    lbl.fontStyle = FontStyles.Bold;
+                    lbl.color = new Color(0.839f, 0.329f, 0.408f, 1f); // #D65468
+                    if (roundedFont != null) lbl.font = roundedFont;
+                }
+            }
+
+            // 7. Wire ScrollView references to MainMenuController2D
+            if (menuCtrl != null)
+            {
+                var menuSo = new SerializedObject(menuCtrl);
+                SetObjRef(menuSo, "savesScrollRect", scrollRect);
+                SetObjRef(menuSo, "savesContent", contentRt);
+                SetObjRef(menuSo, "savesMetaText", metaTmp);
+                SetObjRef(menuSo, "savesTableFont", roundedFont);
+                menuSo.ApplyModifiedProperties();
+                EditorUtility.SetDirty(menuCtrl);
+            }
+        }
+
+        private static GameObject EnsureUiChild(Transform parent, string name, params System.Type[] components)
+        {
+            Transform? existing = parent.Find(name);
+            GameObject go;
+            if (existing != null)
+            {
+                go = existing.gameObject;
+            }
+            else
+            {
+                go = new GameObject(name, typeof(RectTransform));
+                Undo.RegisterCreatedObjectUndo(go, $"Create {name}");
+                go.transform.SetParent(parent, worldPositionStays: false);
+            }
+
+            for (int i = 0; i < components.Length; i++)
+            {
+                System.Type compType = components[i];
+                if (compType == typeof(Image) || compType == typeof(TextMeshProUGUI))
+                {
+                    if (go.GetComponent<CanvasRenderer>() == null)
+                    {
+                        Undo.AddComponent<CanvasRenderer>(go);
+                    }
+                }
+
+                if (go.GetComponent(compType) == null)
+                {
+                    Undo.AddComponent(go, compType);
+                }
+            }
+
+            return go;
+        }
+
+        private static void CreateHeaderCell(
+            Transform parent,
+            string cellName,
+            string text,
+            float minX,
+            float maxX,
+            TextAlignmentOptions alignment,
+            TMP_FontAsset? font)
+        {
+            GameObject go = EnsureUiChild(parent, cellName, typeof(TextMeshProUGUI));
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(minX, 0f);
+            rt.anchorMax = new Vector2(maxX, 1f);
+            rt.offsetMin = new Vector2(6f, 2f);
+            rt.offsetMax = new Vector2(-6f, -2f);
+
+            var tmp = go.GetComponent<TextMeshProUGUI>();
+            tmp.text = text;
+            tmp.fontSize = 21f;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.alignment = alignment;
+            tmp.color = Color.white;
+            tmp.raycastTarget = false;
+            if (font != null)
+            {
+                tmp.font = font;
+            }
+        }
+
+        private static void SetSiblingIfExists(Transform? tr, int index)
+        {
+            if (tr != null)
+            {
+                tr.SetSiblingIndex(index);
+            }
+        }
+
+        private static void LayoutFixedChoiceButton(
+            Transform? btnTr,
+            float bottomOffset,
+            float topOffset,
+            Color fillColor,
+            Color hoverColor,
+            Color pressedColor,
+            Color borderColor,
+            Color textColor,
+            Sprite? borderSprite)
+        {
+            if (btnTr == null)
+            {
+                return;
+            }
+
+            var rt = btnTr.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                Undo.RecordObject(rt, $"Layout {btnTr.name}");
+                rt.anchorMin = new Vector2(0f, 0f);
+                rt.anchorMax = new Vector2(1f, 0f);
+                rt.pivot = new Vector2(0.5f, 0f);
+                rt.offsetMin = new Vector2(40f, bottomOffset);
+                rt.offsetMax = new Vector2(-40f, topOffset);
+            }
+
+            StyleDialogueChoiceButton(btnTr, fillColor, hoverColor, pressedColor, borderColor, textColor, borderSprite);
+
+            Transform? labelTr = btnTr.Find("Label");
+            if (labelTr != null)
+            {
+                var lrt = labelTr.GetComponent<RectTransform>();
+                if (lrt != null)
+                {
+                    lrt.anchorMin = Vector2.zero;
+                    lrt.anchorMax = Vector2.one;
+                    lrt.offsetMin = new Vector2(26f, 6f);
+                    lrt.offsetMax = new Vector2(-26f, -6f);
+                }
+
+                var lTmp = labelTr.GetComponent<TMP_Text>();
+                if (lTmp != null)
+                {
+                    Undo.RecordObject(lTmp, $"Font {btnTr.name} Label");
+                    lTmp.fontSize = 26f;
+                    lTmp.fontStyle = FontStyles.Bold;
+                    lTmp.enableAutoSizing = true;
+                    lTmp.fontSizeMin = 20f;
+                    lTmp.fontSizeMax = 26f;
+                    lTmp.alignment = TextAlignmentOptions.MidlineLeft;
+                    lTmp.textWrappingMode = TextWrappingModes.Normal;
+                    lTmp.color = textColor;
+                }
+            }
+
+            // Subtle scale so wide choice buttons never poke outside the dialogue border
+            UiButtonFeel2D? feel = btnTr.GetComponent<UiButtonFeel2D>();
+            if (feel != null)
+            {
+                var feelSo = new SerializedObject(feel);
+                SerializedProperty? hProp = feelSo.FindProperty("hoverScale");
+                if (hProp != null) hProp.floatValue = 1.012f;
+                SerializedProperty? pProp = feelSo.FindProperty("pressScale");
+                if (pProp != null) pProp.floatValue = 0.99f;
+                feelSo.ApplyModifiedProperties();
+                EditorUtility.SetDirty(feel);
+            }
+        }
+
+        private static void EnlargeSecondaryPanelFonts(Transform canvasRoot)
+        {
+            Transform? rulesTitleTr = canvasRoot.Find("RulesPanel/TitleText");
+            if (rulesTitleTr != null)
+            {
+                var rt = rulesTitleTr.GetComponent<RectTransform>();
+                if (rt != null) rt.sizeDelta = new Vector2(840f, 400f);
+                var tmp = rulesTitleTr.GetComponent<TMP_Text>();
+                if (tmp != null)
+                {
+                    Undo.RecordObject(tmp, "Enlarge RulesPanel font");
+                    tmp.fontSize = 26f;
+                    if (!tmp.text.Contains("[M]"))
+                    {
+                        tmp.text += "\n• [M] — включить/выключить звук.";
+                    }
+                }
+            }
+
+            Transform? savesPanel = canvasRoot.Find("SavesPanel");
+            if (savesPanel != null)
+            {
+                foreach (TMP_Text tmp in savesPanel.GetComponentsInChildren<TMP_Text>(includeInactive: true))
+                {
+                    if (tmp != null && tmp.transform.parent != null && tmp.transform.parent.GetComponent<Button>() == null && tmp.fontSize < 27f)
+                    {
+                        Undo.RecordObject(tmp, "Enlarge SavesPanel font");
+                        tmp.fontSize = 27f;
+                    }
+                }
+            }
+
+            string[] endingPanels = { "VictoryPanel", "DefeatPanel" };
+            for (int i = 0; i < endingPanels.Length; i++)
+            {
+                Transform? p = canvasRoot.Find(endingPanels[i]);
+                if (p == null) continue;
+
+                Transform? titleTr = p.Find("TitleText");
+                if (titleTr != null)
+                {
+                    var tmp = titleTr.GetComponent<TMP_Text>();
+                    if (tmp != null)
+                    {
+                        Undo.RecordObject(tmp, "Enlarge Ending Title");
+                        tmp.fontSize = 44f;
+                        tmp.fontStyle = FontStyles.Bold;
+                    }
+                }
+
+                Transform? statsTr = p.Find("VictoryStatsText");
+                if (statsTr == null) statsTr = p.Find("DefeatReasonText");
+                if (statsTr != null)
+                {
+                    var tmp = statsTr.GetComponent<TMP_Text>();
+                    if (tmp != null)
+                    {
+                        Undo.RecordObject(tmp, "Enlarge Ending Stats");
+                        tmp.fontSize = 28f;
+                    }
+                }
+            }
+
+            string[] menuPanels = { "DifficultySelectPanel", "PauseMenuPanel", "VictoryPanel", "DefeatPanel", "RulesPanel", "SavesPanel" };
+            for (int i = 0; i < menuPanels.Length; i++)
+            {
+                Transform? panel = canvasRoot.Find(menuPanels[i]);
+                if (panel == null) continue;
+
+                Button[] btns = panel.GetComponentsInChildren<Button>(includeInactive: true);
+                for (int j = 0; j < btns.Length; j++)
+                {
+                    TMP_Text? lbl = btns[j].GetComponentInChildren<TMP_Text>(includeInactive: true);
+                    if (lbl != null && lbl.fontSize < 28f)
+                    {
+                        Undo.RecordObject(lbl, "Enlarge Menu Button font");
+                        lbl.fontSize = 28f;
+                        lbl.fontStyle = FontStyles.Bold;
+                    }
+                }
+            }
+        }
+
+        private static void ConfigureChubikAnimator(
+            Transform? npcTr,
+            string idlePath,
+            string? blinkPath,
+            float breatheSpeed,
+            float breatheAmount,
+            float minBlink,
+            float maxBlink)
+        {
+            if (npcTr == null)
+            {
+                return;
+            }
+
+            ChubikAnimator2D? anim = npcTr.GetComponent<ChubikAnimator2D>();
+            if (anim == null)
+            {
+                anim = Undo.AddComponent<ChubikAnimator2D>(npcTr.gameObject);
+            }
+
+            Sprite? idleSprite = LoadFirstSpriteAtPath(idlePath);
+            Sprite? blinkSprite = !string.IsNullOrEmpty(blinkPath) ? LoadFirstSpriteAtPath(blinkPath) : null;
+
+            var so = new SerializedObject(anim);
+            SetObjRef(so, "idleSprite", idleSprite);
+            if (blinkSprite != null)
+            {
+                SetObjRef(so, "blinkSprite", blinkSprite);
+            }
+
+            SerializedProperty? speedProp = so.FindProperty("breatheSpeed");
+            if (speedProp != null) speedProp.floatValue = breatheSpeed;
+            SerializedProperty? amtProp = so.FindProperty("breatheAmount");
+            if (amtProp != null) amtProp.floatValue = breatheAmount;
+            SerializedProperty? minProp = so.FindProperty("minBlinkInterval");
+            if (minProp != null) minProp.floatValue = minBlink;
+            SerializedProperty? maxProp = so.FindProperty("maxBlinkInterval");
+            if (maxProp != null) maxProp.floatValue = maxBlink;
+
+            so.ApplyModifiedProperties();
+            EditorUtility.SetDirty(anim);
+        }
+
+        private static void EnsurePanelTransition(GameObject panelGo)
+        {
+            if (panelGo.GetComponent<CanvasGroup>() == null)
+            {
+                Undo.AddComponent<CanvasGroup>(panelGo);
+            }
+
+            if (panelGo.GetComponent<UiPanelTransition2D>() == null)
+            {
+                Undo.AddComponent<UiPanelTransition2D>(panelGo);
+            }
+        }
+
+        private static void EnsureBorderFrame(
+            Transform parent,
+            string frameName,
+            Sprite borderSprite,
+            Color borderColor,
+            Vector2 offsetMin,
+            Vector2 offsetMax,
+            float pixelsPerUnitMultiplier = 2.5f)
+        {
+            Transform? frameTr = parent.Find(frameName);
+            GameObject frameGo = frameTr != null
+                ? frameTr.gameObject
+                : new GameObject(frameName, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+
+            if (frameTr == null)
+            {
+                Undo.RegisterCreatedObjectUndo(frameGo, $"Create {frameName}");
+                frameGo.transform.SetParent(parent, worldPositionStays: false);
+            }
+
+            var rt = frameGo.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = offsetMin;
+                rt.offsetMax = offsetMax;
+            }
+
+            var img = frameGo.GetComponent<Image>();
+            if (img != null)
+            {
+                img.sprite = borderSprite;
+                img.type = Image.Type.Sliced;
+                img.pixelsPerUnitMultiplier = pixelsPerUnitMultiplier;
+                img.color = borderColor;
+                img.raycastTarget = false;
+            }
+
+            // Keep border behind interactive buttons and text so nothing gets occluded.
+            frameGo.transform.SetAsFirstSibling();
+        }
+
+        private static void EnsureSoftShadow(GameObject go, Color shadowColor)
+        {
+            Shadow? shadow = go.GetComponent<Shadow>();
+            if (shadow == null)
+            {
+                shadow = Undo.AddComponent<Shadow>(go);
+            }
+
+            shadow.effectDistance = new Vector2(0f, -4f);
+            shadow.effectColor = shadowColor;
+            shadow.useGraphicAlpha = true;
+        }
+
+        private static void StyleDialogueChoiceButton(
+            Transform? btnTr,
+            Color fillColor,
+            Color hoverColor,
+            Color pressedColor,
+            Color borderColor,
+            Color textColor,
+            Sprite? borderSprite)
+        {
+            if (btnTr == null)
+            {
+                return;
+            }
+
+            var img = btnTr.GetComponent<Image>();
+            if (img != null)
+            {
+                Undo.RecordObject(img, $"Style {btnTr.name}");
+                img.sprite = null;
+                img.color = Color.white;
+            }
+
+            var btn = btnTr.GetComponent<Button>();
+            if (btn != null)
+            {
+                Undo.RecordObject(btn, $"Style {btnTr.name} ColorBlock");
+                btn.transition = Selectable.Transition.ColorTint;
+                btn.colors = new ColorBlock
+                {
+                    normalColor = fillColor,
+                    highlightedColor = hoverColor,
+                    pressedColor = pressedColor,
+                    selectedColor = hoverColor,
+                    disabledColor = new Color(0.88f, 0.85f, 0.86f, 0.7f),
+                    colorMultiplier = 1f,
+                    fadeDuration = 0.08f
+                };
+            }
+
+            if (borderSprite != null)
+            {
+                EnsureBorderFrame(btnTr, "BorderFrame", borderSprite, borderColor, Vector2.zero, Vector2.zero, 4.5f);
+            }
+
+            SetTmpColor(btnTr.Find("Label"), textColor);
+        }
+
+        private static void EnsureHudBackdrop(
+            Transform? panelTr,
+            Color fillColor,
+            Color borderColor,
+            Sprite borderSprite,
+            Color shadowColor)
+        {
+            if (panelTr == null)
+            {
+                return;
+            }
+
+            Transform? bgTr = panelTr.Find("HudBackdrop");
+            GameObject bgGo = bgTr != null
+                ? bgTr.gameObject
+                : new GameObject("HudBackdrop", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+
+            if (bgTr == null)
+            {
+                Undo.RegisterCreatedObjectUndo(bgGo, $"Create HudBackdrop on {panelTr.name}");
+                bgGo.transform.SetParent(panelTr, worldPositionStays: false);
+            }
+
+            bgGo.transform.SetAsFirstSibling();
+
+            var rt = bgGo.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+            }
+
+            var img = bgGo.GetComponent<Image>();
+            if (img != null)
+            {
+                img.sprite = null;
+                img.color = fillColor;
+                img.raycastTarget = false;
+            }
+
+            EnsureSoftShadow(bgGo, shadowColor);
+            EnsureBorderFrame(bgGo.transform, "BorderFrame", borderSprite, borderColor, Vector2.zero, Vector2.zero, 4.5f);
         }
 
         private static void SetNpcCompletedReaction(GameObject npcRoot, string objectName, string reaction)

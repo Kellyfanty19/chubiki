@@ -1,4 +1,5 @@
 #if UNITY_5_3_OR_NEWER
+#nullable enable
 using System;
 using Chubiki.Models;
 using UnityEngine;
@@ -6,11 +7,9 @@ using UnityEngine;
 namespace Chubiki.UnityBridge
 {
     /// <summary>
-    /// 2D NPC controller attached to each Chubik (Plob, Blim, Nano, Dap):
-    /// - Solid body Collider2D (isTrigger = false) so the Player cannot walk through the NPC
-    /// - Interaction radius / Trigger Collider2D (isTrigger = true) showing "[E] Поговорить с ..."
-    /// - Press [E] to open the big bottom DialogueBoxPanel (pauses player movement)
-    /// - Tracks QuestState (NotStarted -> Active -> Completed) and smoothly returns to registrationSpot
+    /// Контроллер каждого Чубика (NPC) в 2D-мире: хранит состояние квеста (NotStarted → Active → Completed / Offended),
+    /// отслеживает дистанцию до игрока для подсказки [E], запускает диалоги/испытания,
+    /// плавно возвращает героя на подиум (SmoothDamp) или уводит с карты при обиде.
     /// </summary>
     [RequireComponent(typeof(Collider2D))]
     public class ChubikNPC2D : MonoBehaviour
@@ -25,7 +24,7 @@ namespace Chubiki.UnityBridge
         [SerializeField] private KeyCode interactKey = KeyCode.E;
         [SerializeField] private float interactDistance = 2.4f;
         [SerializeField] private string questTitle = "Помочь Чубику";
-        [SerializeField] private string completedReaction = "Спасибо ещё раз! Я уже на месте у регистрации!";
+        [SerializeField] private string completedReaction = "Спасибо!";
 
         [Header("Solid Body & Return")]
         [SerializeField] private Collider2D? solidBodyCollider;
@@ -45,28 +44,18 @@ namespace Chubiki.UnityBridge
         public QuestState CurrentQuestState { get; private set; } = QuestState.NotStarted;
         public bool IsReturned { get; private set; }
 
-        public void SetSolidColliderEnabled(bool enabled)
-        {
-            if (solidBodyCollider != null)
-            {
-                solidBodyCollider.enabled = enabled;
-            }
-        }
+        public void SetSolidColliderEnabled(bool enabled) { if (solidBodyCollider != null) solidBodyCollider.enabled = enabled; }
 
-        private bool _playerInRange;
-        private bool _isMovingToRegistration;
-        private bool _isRunningOffMap;
-        private Vector3 _runOffDir = Vector3.right;
-        private bool _pendingNanoRunAway;
-        private bool _plobWallPending;
-        private Vector3 _initialPosition;
-        private Vector3 _initialScale = Vector3.one;
+        private bool _playerInRange, _isMovingToRegistration, _isRunningOffMap, _pendingNanoRunAway, _plobWallPending;
+        private Vector3 _runOffDir = Vector3.right, _returnVelocity, _initialPosition, _initialScale = Vector3.one;
+        private float _runOffSpeed;
+        private ChubikAnimator2D? _animator;
 
         private void Awake()
         {
             _initialPosition = transform.position;
             _initialScale = transform.localScale;
-
+            _animator = GetComponent<ChubikAnimator2D>();
             if (playerTransform == null)
             {
                 GameObject? p = GameObject.FindGameObjectWithTag("Player");
@@ -74,127 +63,95 @@ namespace Chubiki.UnityBridge
             }
         }
 
-        private void OnTriggerEnter2D(Collider2D other)
-        {
-            if (other.CompareTag("Player"))
-            {
-                EnterInteractionRange();
-            }
-        }
-
-        private void OnTriggerExit2D(Collider2D other)
-        {
-            if (other.CompareTag("Player"))
-            {
-                ExitInteractionRange();
-            }
-        }
+        private void OnTriggerEnter2D(Collider2D other) { if (other.CompareTag("Player")) EnterInteractionRange(); }
+        private void OnTriggerExit2D(Collider2D other) { if (other.CompareTag("Player")) ExitInteractionRange(); }
 
         private void Update()
         {
+            // Обиженный Чубик плавно разгоняется и уходит за край карты
             if (_isRunningOffMap)
             {
-                transform.position += _runOffDir * (10f * Time.deltaTime);
-                if (transform.position.magnitude > 28f)
-                {
-                    _isRunningOffMap = false;
-                    gameObject.SetActive(false);
-                }
+                float dt = Mathf.Min(Time.deltaTime, 0.05f);
+                _runOffSpeed = Mathf.MoveTowards(_runOffSpeed, 10f, 18f * dt);
+                transform.position += _runOffDir * (_runOffSpeed * dt);
+                if (transform.position.magnitude > 28f) { _isRunningOffMap = false; gameObject.SetActive(false); }
                 return;
             }
 
-            if (CurrentQuestState == QuestState.Offended)
-            {
+            if (CurrentQuestState == QuestState.Offended || (storyController != null && (storyController.Engine is null || !storyController.Engine.IsSessionActive)))
                 return;
-            }
-
-            if (storyController != null && (storyController.Engine is null || !storyController.Engine.IsSessionActive))
-            {
-                return;
-            }
 
             if (storyController != null && storyController.IsReadyForFinale && CurrentQuestState == QuestState.Completed)
             {
+                _playerInRange = false;
                 return;
             }
 
-            // Distance-based proximity check guarantees [E] works reliably even alongside solid body collisions
+            // Проверка дистанции страхует триггер, чтобы [E] срабатывало надёжно даже рядом с твёрдым коллайдером
             if (playerTransform != null)
             {
                 float dist = Vector2.Distance(playerTransform.position, transform.position);
-                if (dist <= interactDistance && !_playerInRange)
-                {
-                    EnterInteractionRange();
-                }
-                else if (dist > interactDistance + 0.35f && _playerInRange)
-                {
-                    ExitInteractionRange();
-                }
+                if (dist <= interactDistance && !_playerInRange) EnterInteractionRange();
+                else if (dist > interactDistance + 0.35f && _playerInRange) ExitInteractionRange();
             }
 
-            if (_playerInRange && storyController != null && !storyController.IsDialogueOpen && !storyController.IsPaused && !storyController.WasDialogueClosedThisFrame)
+            if (_playerInRange && storyController != null && !storyController.IsDialogueOpen && !storyController.IsPaused &&
+                !storyController.WasDialogueClosedThisFrame && Input.GetKeyDown(interactKey))
             {
-                if (Input.GetKeyDown(interactKey))
-                {
-                    HandlePlayerInteraction();
-                }
+                HandlePlayerInteraction();
             }
 
+            // Плавный возврат к месту на подиуме регистрации
             if (_isMovingToRegistration && registrationSpot != null)
             {
-                transform.position = Vector2.MoveTowards(
-                    transform.position,
-                    registrationSpot.position,
-                    returnSpeed * Time.deltaTime);
+                float dt = Mathf.Min(Time.deltaTime, 0.05f);
+                Vector3 target = new(registrationSpot.position.x, registrationSpot.position.y, transform.position.z);
+                transform.position = Vector3.SmoothDamp(transform.position, target, ref _returnVelocity, 0.35f, returnSpeed, dt);
 
-                if (Vector2.Distance(transform.position, registrationSpot.position) < 0.05f)
+                if (Vector2.Distance(transform.position, target) < 0.05f)
                 {
+                    transform.position = target;
+                    _returnVelocity = Vector3.zero;
                     _isMovingToRegistration = false;
                     IsReturned = true;
-                    if (solidBodyCollider != null) solidBodyCollider.enabled = true;
+                    SetSolidColliderEnabled(true);
                 }
             }
         }
 
         private void EnterInteractionRange()
         {
-            if (CurrentQuestState == QuestState.Offended)
-            {
-                return;
-            }
-
+            if (CurrentQuestState == QuestState.Offended) return;
             _playerInRange = true;
-            ShowInteractPrompt();
+            if (storyController == null || storyController.IsDialogueOpen) return;
+
+            storyController.ShowInteractionHint(CurrentQuestState switch
+            {
+                QuestState.NotStarted => $"[E] Поговорить с {displayName}",
+                QuestState.Active => $"[E] Завершить квест: {questTitle} ({displayName})",
+                _ => $"[E] {displayName} (квест выполнен)"
+            });
         }
 
         private void ExitInteractionRange()
         {
             _playerInRange = false;
-            if (storyController != null && !storyController.IsDialogueOpen)
-            {
-                storyController.ClearInteractionHint();
-            }
+            if (storyController != null && !storyController.IsDialogueOpen) storyController.ClearInteractionHint();
         }
 
         private void HandlePlayerInteraction()
         {
-            if (storyController == null)
-            {
-                return;
-            }
-
+            if (storyController == null) return;
             switch (CurrentQuestState)
             {
                 case QuestState.NotStarted:
-                    if (chubikId.Equals("Plob", StringComparison.OrdinalIgnoreCase) && challengeController != null)
-                    {
-                        challengeController.ClearPlobWall();
-                    }
+                    if (_animator != null) _animator.PlayTalkBounce();
+                    if (IsId("Plob") && challengeController != null) challengeController.ClearPlobWall();
                     storyController.StartCharacterEncounter(this);
                     break;
 
                 case QuestState.Active:
-                    if (chubikId.Equals("Plob", StringComparison.OrdinalIgnoreCase))
+                    if (IsId("Plob"))
                     {
                         if (butterflyItem != null && butterflyItem.IsPickedUp)
                         {
@@ -202,26 +159,19 @@ namespace Chubiki.UnityBridge
                             if (challengeController != null) challengeController.ClearPlobWall();
                             CompleteQuest();
                         }
-                        else
-                        {
-                            storyController.ShowQuickDialogueLine(displayName, "Бабочка где-то справа ниже меня... поймай её на [E] и принеси сюда!");
-                        }
+                        else storyController.ShowQuickDialogueLine(displayName, "Бабочка где-то справа ниже меня... поймай её на [E] и принеси сюда!");
                     }
                     else if (challengeController != null)
                     {
-                        string reminder = chubikId.ToLowerInvariant() switch
+                        storyController.ShowQuestStatus(chubikId.ToLowerInvariant() switch
                         {
                             "blim" => "Попадай в стрелки над Блимом (WASD / стрелки), когда они доходят до верхнего ряда!",
                             "nano" => "Иди рядом с Нано и доведи его до точки сбора у регистрации!",
                             "dap" => "Холмы выходят из-под земли! Обходи или расчищай их на [E / Пробел] и веди Дапа к друзьям!",
                             _ => $"Выполни задание для {displayName}!"
-                        };
-                        storyController.ShowQuestStatus(reminder);
+                        });
                     }
-                    else
-                    {
-                        CompleteQuest();
-                    }
+                    else CompleteQuest();
                     break;
 
                 case QuestState.Completed:
@@ -230,135 +180,73 @@ namespace Chubiki.UnityBridge
             }
         }
 
+        /// <summary>Переводит квест в Active и запускает соответствующее испытание (или монолиты Плоба).</summary>
         public void ActivateQuest()
         {
-            if (CurrentQuestState == QuestState.NotStarted)
+            if (CurrentQuestState != QuestState.NotStarted) return;
+
+            if (IsId("Plob") && _plobWallPending)
             {
-                if (chubikId.Equals("Plob", StringComparison.OrdinalIgnoreCase) && _plobWallPending)
-                {
-                    _plobWallPending = false;
-                    if (challengeController != null)
-                    {
-                        challengeController.SpawnPlobWall();
-                    }
-
-                    // Keep QuestState.NotStarted so the player navigates around the monoliths and talks to Plob again
-                    return;
-                }
-
-                CurrentQuestState = QuestState.Active;
-                Debug.Log($"[Quest] {displayName}: NotStarted -> Active ({questTitle})");
-
-                if (chubikId.Equals("Plob", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (storyController != null)
-                    {
-                        if (butterflyItem != null && butterflyItem.IsPickedUp)
-                        {
-                            storyController.ShowQuestStatus("Бабочка уже с тобой! Нажми [E] рядом с Плобом, чтобы показать её ему!");
-                        }
-                        else
-                        {
-                            storyController.ShowQuestStatus("Найди бабочку (справа снизу рядом с подиумом регистрации) и принеси её Плобу!");
-                        }
-                    }
-                }
-                else if (chubikId.Equals("Blim", StringComparison.OrdinalIgnoreCase) && challengeController != null)
-                {
-                    challengeController.StartBlimGazeChallenge();
-                }
-                else if (chubikId.Equals("Nano", StringComparison.OrdinalIgnoreCase) && challengeController != null)
-                {
-                    challengeController.StartNanoEscortChallenge(_pendingNanoRunAway);
-                    _pendingNanoRunAway = false;
-                }
-                else if (chubikId.Equals("Dap", StringComparison.OrdinalIgnoreCase) && challengeController != null)
-                {
-                    challengeController.StartDapHillsChallenge();
-                }
-                else if (storyController != null)
-                {
-                    storyController.ShowQuestStatus($"Квест активен: {questTitle} (подойди к {displayName} и нажми [E])");
-                }
+                _plobWallPending = false;
+                if (challengeController != null) challengeController.SpawnPlobWall();
+                return; // остаёмся в NotStarted, чтобы после обхода монолитов игрок снова поговорил с Плобом
             }
+
+            CurrentQuestState = QuestState.Active;
+            Debug.Log($"[Quest] {displayName}: NotStarted -> Active ({questTitle})");
+
+            if (IsId("Plob") && storyController != null)
+            {
+                storyController.ShowQuestStatus(butterflyItem != null && butterflyItem.IsPickedUp
+                    ? "Бабочка уже с тобой! Нажми [E] рядом с Плобом, чтобы показать её ему!"
+                    : "Найди бабочку (справа снизу рядом с подиумом регистрации) и принеси её Плобу!");
+            }
+            else if (IsId("Blim") && challengeController != null) challengeController.StartBlimGazeChallenge();
+            else if (IsId("Nano") && challengeController != null) { challengeController.StartNanoEscortChallenge(_pendingNanoRunAway); _pendingNanoRunAway = false; }
+            else if (IsId("Dap") && challengeController != null) challengeController.StartDapHillsChallenge();
+            else if (storyController != null) storyController.ShowQuestStatus($"Квест активен: {questTitle} (подойди к {displayName} и нажми [E])");
         }
 
+        /// <summary>Завершает квест, проигрывает радостную анимацию + звук и отправляет Чубика на подиум.</summary>
         public void CompleteQuest()
         {
-            if (CurrentQuestState == QuestState.Completed)
-            {
-                return;
-            }
-
+            if (CurrentQuestState == QuestState.Completed) return;
             CurrentQuestState = QuestState.Completed;
+            _playerInRange = false;
             Debug.Log($"[Quest] {displayName}: Active -> Completed ({questTitle})");
 
+            if (_animator != null) _animator.PlayHappyPop();
+            if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayQuestComplete();
             if (storyController != null)
             {
                 storyController.CompleteCharacterQuest(this);
                 storyController.ShowQuickDialogueLine(displayName, completedReaction);
             }
-
             ReturnToRegistrationSpot();
-        }
-
-        private void ShowInteractPrompt()
-        {
-            if (storyController == null || storyController.IsDialogueOpen)
-            {
-                return;
-            }
-
-            string prompt = CurrentQuestState switch
-            {
-                QuestState.NotStarted => $"[E] Поговорить с {displayName}",
-                QuestState.Active => $"[E] Завершить квест: {questTitle} ({displayName})",
-                _ => $"[E] {displayName} (квест выполнен)"
-            };
-
-            storyController.ShowInteractionHint(prompt);
         }
 
         public void ReturnToRegistrationSpot()
         {
-            if (indicatorArrow != null)
-            {
-                indicatorArrow.SetActive(false);
-            }
-
-            // Temporarily disable solid collider while walking back so NPC doesn't push the Player
-            if (solidBodyCollider != null && registrationSpot != null)
-            {
-                solidBodyCollider.enabled = false;
-            }
-
+            if (indicatorArrow != null) indicatorArrow.SetActive(false);
+            if (registrationSpot != null) SetSolidColliderEnabled(false);
+            _returnVelocity = Vector3.zero;
             _isMovingToRegistration = registrationSpot != null;
             IsReturned = !_isMovingToRegistration;
         }
 
+        /// <summary>Переводит Чубика в состояние обиды: дрожь, грустный звук и уход с карты.</summary>
         public void MarkOffended()
         {
             CurrentQuestState = QuestState.Offended;
-            IsReturned = false;
-            _isMovingToRegistration = false;
-            _playerInRange = false;
-            _pendingNanoRunAway = false;
-            _plobWallPending = false;
+            IsReturned = _isMovingToRegistration = _playerInRange = _pendingNanoRunAway = _plobWallPending = false;
+            _returnVelocity = Vector3.zero; _runOffSpeed = 0f;
             SetSolidColliderEnabled(false);
+            if (_animator != null) _animator.PlayHurtShiver();
+            if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayOffended();
+            if (indicatorArrow != null) indicatorArrow.SetActive(false);
 
-            if (indicatorArrow != null)
-            {
-                indicatorArrow.SetActive(false);
-            }
-
-            Vector3 outward = transform.position;
-            outward.z = 0f;
-            if (outward.sqrMagnitude < 0.001f)
-            {
-                outward = Vector3.right;
-            }
-
-            _runOffDir = outward.normalized;
+            Vector3 outward = new(transform.position.x, transform.position.y, 0f);
+            _runOffDir = outward.sqrMagnitude < 0.001f ? Vector3.right : outward.normalized;
             _isRunningOffMap = true;
         }
 
@@ -368,68 +256,30 @@ namespace Chubiki.UnityBridge
             transform.position = _initialPosition;
             transform.localScale = _initialScale;
             CurrentQuestState = QuestState.NotStarted;
-            IsReturned = false;
-            _isMovingToRegistration = false;
-            _isRunningOffMap = false;
-            _playerInRange = false;
-            _pendingNanoRunAway = false;
-            _plobWallPending = false;
+            IsReturned = _isMovingToRegistration = _isRunningOffMap = _playerInRange = _pendingNanoRunAway = _plobWallPending = false;
+            _returnVelocity = Vector3.zero; _runOffSpeed = 0f;
             SetSolidColliderEnabled(true);
-
-            if (indicatorArrow != null)
-            {
-                indicatorArrow.SetActive(false);
-            }
+            if (_animator != null) _animator.ResetVisuals();
+            if (indicatorArrow != null) indicatorArrow.SetActive(false);
         }
 
+        /// <summary>Вызывается из диалога по triggerChallengeId (PlobWall, PlobCancelWall, NanoRunAway, NanoEscort и др.).</summary>
         public void StartSpatialChallenge(string challengeId, Action<bool, int> onCompleted)
         {
-            if (challengeId == "PlobWall")
+            switch (challengeId)
             {
-                // Defer monolith spawning until the player reads Plob's hurt line and closes the dialogue
-                _plobWallPending = true;
-                Debug.Log($"[ChubikNPC2D:{chubikId}] Queued dynamic PlobWall monoliths.");
-                onCompleted?.Invoke(true, 0);
-                return;
+                case "PlobWall": _plobWallPending = true; onCompleted?.Invoke(true, 0); return;
+                case "PlobCancelWall": _plobWallPending = false; onCompleted?.Invoke(true, 0); return;
+                case "NanoRunAway": _pendingNanoRunAway = true; onCompleted?.Invoke(true, 0); return;
+                case "NanoEscort": _pendingNanoRunAway = false; onCompleted?.Invoke(true, 0); return;
             }
 
-            if (challengeId == "PlobCancelWall")
-            {
-                _plobWallPending = false;
-                Debug.Log($"[ChubikNPC2D:{chubikId}] Cancelled PlobWall — player promised the butterfly.");
-                onCompleted?.Invoke(true, 0);
-                return;
-            }
-
-            if (challengeId == "NanoRunAway")
-            {
-                _pendingNanoRunAway = true;
-                Debug.Log($"[ChubikNPC2D:{chubikId}] Queued NanoRunAway challenge.");
-                onCompleted?.Invoke(true, 0);
-                return;
-            }
-
-            if (challengeId == "NanoEscort")
-            {
-                _pendingNanoRunAway = false;
-                Debug.Log($"[ChubikNPC2D:{chubikId}] Queued calm NanoEscort challenge.");
-                onCompleted?.Invoke(true, 0);
-                return;
-            }
-
-            if (indicatorArrow != null && challengeId is "BlimGaze" or "NanoEscort")
-            {
-                indicatorArrow.SetActive(true);
-            }
-
-            if (challengePrefab != null && challengeId is "PlobWall" or "DapHills")
-            {
-                Instantiate(challengePrefab, transform.position, Quaternion.identity);
-            }
-
-            Debug.Log($"[ChubikNPC2D:{chubikId}] Started 2D spatial challenge '{challengeId}'.");
+            if (indicatorArrow != null && challengeId is "BlimGaze" or "NanoEscort") indicatorArrow.SetActive(true);
+            if (challengePrefab != null && challengeId is "PlobWall" or "DapHills") Instantiate(challengePrefab, transform.position, Quaternion.identity);
             onCompleted?.Invoke(true, 5);
         }
+
+        private bool IsId(string id) => chubikId.Equals(id, StringComparison.OrdinalIgnoreCase);
     }
 }
 #endif

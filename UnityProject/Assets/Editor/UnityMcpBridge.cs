@@ -264,6 +264,7 @@ namespace Chubiki.UnityEditorTools
                 "toggle_play_mode" => TogglePlayMode(args.Value<bool?>("play")),
                 "get_console_logs" => GetConsoleLogs(args.Value<int?>("limit") ?? 30),
                 "run_menu_item" => new { executed = EditorApplication.ExecuteMenuItem(args.Value<string>("path") ?? string.Empty) },
+                "capture_screenshot" => CaptureScreenshot(args),
                 _ => throw new InvalidOperationException($"Неизвестная команда UnityMCP: '{command}'.")
             };
 
@@ -470,9 +471,18 @@ namespace Chubiki.UnityEditorTools
                 throw new InvalidOperationException($"Объект '{nameOrPath}' не найден.");
             }
 
-            Undo.RecordObject(go, $"MCP SetActive {nameOrPath}");
+            if (!EditorApplication.isPlaying)
+            {
+                Undo.RecordObject(go, $"MCP SetActive {nameOrPath}");
+            }
+
             go.SetActive(active);
-            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+
+            if (!EditorApplication.isPlaying)
+            {
+                EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            }
+
             return new { name = go.name, active = go.activeSelf };
         }
 
@@ -501,6 +511,147 @@ namespace Chubiki.UnityEditorTools
             object[] items = RecentLogs.ToArray();
             int skip = Math.Max(0, items.Length - Math.Clamp(limit, 1, MaxStoredLogs));
             return new { count = items.Length - skip, logs = items.Skip(skip).ToArray() };
+        }
+
+        private static object CaptureScreenshot(JObject args)
+        {
+            string defaultPath = Path.Combine(Application.temporaryCachePath, "chubiki_shot.png");
+            string path = args.Value<string>("path") ?? defaultPath;
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                path = defaultPath;
+            }
+
+            string? dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            string mode = (args.Value<string>("mode") ?? "camera").Trim().ToLowerInvariant();
+            if (mode == "game")
+            {
+                int superSize = Math.Clamp(args.Value<int?>("superSize") ?? 1, 1, 2);
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+
+                ScreenCapture.CaptureScreenshot(path, superSize);
+
+                try
+                {
+                    Type? gameViewType = typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView");
+                    if (gameViewType != null)
+                    {
+                        UnityEngine.Object[] views = Resources.FindObjectsOfTypeAll(gameViewType);
+                        for (int i = 0; i < views.Length; i++)
+                        {
+                            if (views[i] is EditorWindow win && win != null)
+                            {
+                                win.Repaint();
+                            }
+                        }
+                    }
+
+                    UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
+                    EditorApplication.QueuePlayerLoopUpdate();
+                }
+                catch (Exception)
+                {
+                    // Repaint hints are best-effort.
+                }
+
+                return new
+                {
+                    requested = true,
+                    mode = "game",
+                    path,
+                    isPlaying = EditorApplication.isPlaying
+                };
+            }
+
+            int width = Math.Clamp(args.Value<int?>("width") ?? 1280, 128, 4096);
+            int height = Math.Clamp(args.Value<int?>("height") ?? 720, 128, 4096);
+            float? cameraX = args.Value<float?>("cameraX");
+            float? cameraY = args.Value<float?>("cameraY");
+            float? orthoSize = args.Value<float?>("orthoSize");
+
+            Camera? cam = Camera.main;
+            if (cam == null)
+            {
+                cam = UnityEngine.Object.FindAnyObjectByType<Camera>();
+            }
+
+            if (cam == null)
+            {
+                throw new InvalidOperationException("В активной сцене не найдена камера для capture_screenshot.");
+            }
+
+            Vector3 prevPos = cam.transform.position;
+            float prevOrtho = cam.orthographicSize;
+            RenderTexture? prevTarget = cam.targetTexture;
+            RenderTexture? prevActive = RenderTexture.active;
+
+            RenderTexture? rt = null;
+            Texture2D? tex = null;
+            byte[] pngBytes;
+
+            try
+            {
+                if (cameraX.HasValue || cameraY.HasValue)
+                {
+                    cam.transform.position = new Vector3(
+                        cameraX ?? prevPos.x,
+                        cameraY ?? prevPos.y,
+                        prevPos.z);
+                }
+
+                if (orthoSize.HasValue && cam.orthographic)
+                {
+                    cam.orthographicSize = Math.Max(0.5f, orthoSize.Value);
+                }
+
+                rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+                tex = new Texture2D(width, height, TextureFormat.RGB24, false);
+
+                cam.targetTexture = rt;
+                cam.Render();
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                tex.Apply();
+
+                pngBytes = tex.EncodeToPNG();
+                File.WriteAllBytes(path, pngBytes);
+            }
+            finally
+            {
+                cam.targetTexture = prevTarget;
+                RenderTexture.active = prevActive;
+                cam.transform.position = prevPos;
+                cam.orthographicSize = prevOrtho;
+
+                if (tex != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(tex);
+                }
+
+                if (rt != null)
+                {
+                    rt.Release();
+                    UnityEngine.Object.DestroyImmediate(rt);
+                }
+            }
+
+            return new
+            {
+                ok = true,
+                mode = "camera",
+                path,
+                width,
+                height,
+                bytes = pngBytes.Length
+            };
         }
 
         private static void WriteJson(HttpListenerResponse response, int statusCode, object payload)

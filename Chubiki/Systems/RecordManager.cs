@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -8,73 +9,51 @@ using Chubiki.Models;
 namespace Chubiki.Systems
 {
     /// <summary>
-    /// Persists and loads top-5 completion records in records.txt (R7, R8).
-    /// Works identically with AppContext.BaseDirectory (.NET) and Application.persistentDataPath (Unity).
+    /// Резервное файловое хранилище таблицы рекордов (records.txt, до 100 записей).
+    /// Используется как backup и fallback, если SQLite недоступна.
+    /// Сортировка: больше собранных Чубиков → быстрее время → выше итоговое настроение.
     /// </summary>
     public class RecordManager : IRecordRepository
     {
-        private const int DefaultMaxRecords = 5;
+        private const int DefaultMaxRecords = 100;
         private readonly string _recordsFilePath;
 
-        public RecordManager(string recordsFilePath) =>
-            _recordsFilePath = recordsFilePath;
+        public RecordManager(string recordsFilePath) => _recordsFilePath = recordsFilePath;
 
+        /// <summary>Загружает до <paramref name="limit"/> лучших записей из файла.</summary>
         public List<GameRecord> LoadTopRecords(int limit = DefaultMaxRecords)
         {
-            int takeCount = limit <= 0 ? DefaultMaxRecords : limit;
-            if (!File.Exists(_recordsFilePath))
-            {
-                return new List<GameRecord>();
-            }
+            int take = limit <= 0 ? DefaultMaxRecords : limit;
+            if (!File.Exists(_recordsFilePath)) return new List<GameRecord>();
 
             try
             {
-                var records = new List<GameRecord>();
-                foreach (string rawLine in File.ReadAllLines(_recordsFilePath))
-                {
-                    if (!string.IsNullOrWhiteSpace(rawLine))
-                    {
-                        records.Add(GameRecord.Parse(rawLine));
-                    }
-                }
-
-                return records
-                    .OrderBy(r => r.TimeSeconds)
-                    .ThenByDescending(r => r.FinalMood)
-                    .Take(takeCount)
-                    .ToList();
+                var records = File.ReadAllLines(_recordsFilePath)
+                    .Where(line => !string.IsNullOrWhiteSpace(line))
+                    .Select(GameRecord.Parse);
+                return SortAndTake(records, take);
             }
-            catch (ChubikiGameException)
-            {
-                throw;
-            }
+            catch (ChubikiGameException) { throw; }
             catch (IOException ex)
             {
                 throw new ChubikiGameException("Не удалось прочитать файл рекордов.", _recordsFilePath, ex);
             }
         }
 
+        /// <summary>Добавляет запись, оставляет топ-100 лучших и перезаписывает records.txt.</summary>
         public List<GameRecord> SaveRecord(GameRecord newRecord)
         {
             try
             {
-                string? directory = Path.GetDirectoryName(_recordsFilePath);
-                if (!string.IsNullOrWhiteSpace(directory) && !Directory.Exists(directory))
-                {
-                    Directory.CreateDirectory(directory);
-                }
+                string? dir = Path.GetDirectoryName(_recordsFilePath);
+                if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
 
                 List<GameRecord> records = SafeLoadExisting();
                 records.Add(newRecord);
+                List<GameRecord> top = SortAndTake(records, DefaultMaxRecords);
 
-                List<GameRecord> topFive = records
-                    .OrderBy(r => r.TimeSeconds)
-                    .ThenByDescending(r => r.FinalMood)
-                    .Take(DefaultMaxRecords)
-                    .ToList();
-
-                File.WriteAllLines(_recordsFilePath, topFive.Select(r => r.ToFileLine()));
-                return topFive;
+                File.WriteAllLines(_recordsFilePath, top.Select(r => r.ToFileLine()));
+                return top;
             }
             catch (IOException ex)
             {
@@ -82,17 +61,17 @@ namespace Chubiki.Systems
             }
         }
 
+        private static List<GameRecord> SortAndTake(IEnumerable<GameRecord> source, int take) => source
+            .OrderByDescending(r => r.FoundCount)
+            .ThenBy(r => r.TimeSeconds)
+            .ThenByDescending(r => r.FinalMood)
+            .Take(take)
+            .ToList();
+
         private List<GameRecord> SafeLoadExisting()
         {
-            try
-            {
-                return LoadTopRecords();
-            }
-            catch (ChubikiGameException)
-            {
-                return new List<GameRecord>();
-            }
+            try { return LoadTopRecords(DefaultMaxRecords); }
+            catch (ChubikiGameException) { return new List<GameRecord>(); }
         }
     }
 }
-

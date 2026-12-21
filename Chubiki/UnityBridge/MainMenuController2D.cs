@@ -1,4 +1,5 @@
 #if UNITY_5_3_OR_NEWER
+#nullable enable
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
@@ -11,8 +12,8 @@ using Chubiki.Systems;
 namespace Chubiki.UnityBridge
 {
     /// <summary>
-    /// Controls MainMenuPanel, RulesPanel, SavesPanel, IntroRegistrationPanel,
-    /// PauseMenuPanel (Esc), and VictoryPanel (completion time + Saves + Main Menu + Quit).
+    /// Управляет всеми экранами меню: главное меню, выбор сложности, интро с разлётом 4 Чубиков и авто-паролем,
+    /// правила, пауза (Esc), экраны победы/поражения и прокручиваемая таблица рекордов (до 100 записей).
     /// </summary>
     public class MainMenuController2D : MonoBehaviour
     {
@@ -57,6 +58,10 @@ namespace Chubiki.UnityBridge
 
         [Header("Saves / Records Panel")]
         [SerializeField] private TMP_Text? savesListText;
+        [SerializeField] private ScrollRect? savesScrollRect;
+        [SerializeField] private RectTransform? savesContent;
+        [SerializeField] private TMP_Text? savesMetaText;
+        [SerializeField] private TMP_FontAsset? savesTableFont;
 
         [Header("Intro Login Input")]
         [SerializeField] private TMP_InputField? loginInput;
@@ -66,15 +71,9 @@ namespace Chubiki.UnityBridge
         [SerializeField] private Button? skipIntroButton;
         [SerializeField] private float autoPasswordCharDelay = 0.06f;
 
-        private Vector2 _plobStart;
-        private Vector2 _blimStart;
-        private Vector2 _nanoStart;
-        private Vector2 _dapStart;
-        private bool _positionsCached;
-
+        private Vector2 _plobStart, _blimStart, _nanoStart, _dapStart;
+        private bool _positionsCached, _isSubmittingLogin, _isIntroPlaying;
         private Coroutine? _activeIntroRoutine;
-        private bool _isSubmittingLogin;
-        private bool _isIntroPlaying;
         private GameObject? _returnPanelAfterSaves;
 
         public bool IsPauseMenuOpen => pauseMenuPanel != null && pauseMenuPanel.activeSelf;
@@ -84,43 +83,21 @@ namespace Chubiki.UnityBridge
         private void Awake()
         {
             CacheChubikStartPositions();
-
-            if (loginInput != null)
-            {
-                loginInput.onSubmit.AddListener(_ => OnConfirmLoginClicked());
-            }
+            if (loginInput != null) loginInput.onSubmit.AddListener(_ => OnConfirmLoginClicked());
         }
 
         private void Update()
         {
-            if (_isIntroPlaying && !_isSubmittingLogin)
-            {
-                if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Escape))
-                {
-                    OnSkipIntroClicked();
-                }
-            }
+            if (!_isIntroPlaying || _isSubmittingLogin) return;
+            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Escape))
+                OnSkipIntroClicked();
         }
 
-        private void CacheChubikStartPositions()
-        {
-            if (_positionsCached)
-            {
-                return;
-            }
-
-            if (plob != null) _plobStart = plob.anchoredPosition;
-            if (blim != null) _blimStart = blim.anchoredPosition;
-            if (nano != null) _nanoStart = nano.anchoredPosition;
-            if (dap != null) _dapStart = dap.anchoredPosition;
-            _positionsCached = true;
-        }
+        // --- Переключение экранов меню ---
 
         public void ShowMainMenu()
         {
-            Time.timeScale = 1f;
-            StopActiveIntroRoutine();
-            _isSubmittingLogin = false;
+            ResetMenuFlowState();
             _returnPanelAfterSaves = mainMenuPanel;
             SetActivePanel(mainMenuPanel);
         }
@@ -131,11 +108,9 @@ namespace Chubiki.UnityBridge
             SetActivePanel(pauseMenuPanel);
         }
 
-        public void HidePauseMenu()
-        {
-            HideAllPanels();
-        }
+        public void HidePauseMenu() => HideAllPanels();
 
+        /// <summary>Показывает экран концовки (4/4, 3/4, 2/4 или 1/4 «Любимчик!») и оставляет только найденных маскотов.</summary>
         public void ShowVictoryMenu(
             GameRecord record,
             string endingTitle = "ВСЕ ЧУБИКИ СОБРАНЫ!",
@@ -143,9 +118,7 @@ namespace Chubiki.UnityBridge
             int foundCount = 4,
             IReadOnlyList<CharacterRole>? chubiks = null)
         {
-            Time.timeScale = 1f;
-            StopActiveIntroRoutine();
-            _isSubmittingLogin = false;
+            ResetMenuFlowState();
             _returnPanelAfterSaves = victoryPanel;
 
             if (victoryTitleText == null && victoryPanel != null)
@@ -153,27 +126,19 @@ namespace Chubiki.UnityBridge
                 Transform? titleTr = victoryPanel.transform.Find("TitleText");
                 if (titleTr != null) victoryTitleText = titleTr.GetComponent<TMP_Text>();
             }
-
             if (victoryChubiksGroup == null && victoryPanel != null)
-            {
                 victoryChubiksGroup = victoryPanel.transform.Find("VictoryChubiksGroup");
-            }
 
-            if (victoryTitleText != null)
-            {
-                victoryTitleText.text = endingTitle;
-            }
-
+            if (victoryTitleText != null) victoryTitleText.text = endingTitle;
             if (victoryStatsText != null)
             {
-                var statsRt = victoryStatsText.GetComponent<RectTransform>();
-                if (statsRt != null)
+                var rt = victoryStatsText.GetComponent<RectTransform>();
+                if (rt != null)
                 {
-                    statsRt.anchoredPosition = new Vector2(0f, -45f);
-                    statsRt.sizeDelta = new Vector2(820f, 175f);
+                    rt.anchoredPosition = new Vector2(0f, -45f);
+                    rt.sizeDelta = new Vector2(860f, 200f);
                 }
-
-                victoryStatsText.fontSize = 24f;
+                victoryStatsText.fontSize = 28f;
                 victoryStatsText.text =
                     $"{endingDescription}\n\n" +
                     $"Игрок: {record.PlayerName} | Время: {TimeFormatter.FormatDuration(record.TimeSeconds)}\n" +
@@ -184,105 +149,24 @@ namespace Chubiki.UnityBridge
             SetActivePanel(victoryPanel);
         }
 
-        private void UpdateVictoryChubiksGroup(int foundCount, IReadOnlyList<CharacterRole>? chubiks)
-        {
-            if (victoryChubiksGroup == null)
-            {
-                return;
-            }
-
-            string[] ids = { "Plob", "Blim", "Nano", "Dap" };
-            Vector2[] defaultPositions =
-            {
-                new Vector2(-150f, 0f),
-                new Vector2(-50f, 6f),
-                new Vector2(50f, 6f),
-                new Vector2(150f, 0f)
-            };
-
-            for (int i = 0; i < ids.Length; i++)
-            {
-                Transform? child = victoryChubiksGroup.Find(ids[i]);
-                if (child == null)
-                {
-                    continue;
-                }
-
-                bool visible = true;
-                if (chubiks != null)
-                {
-                    for (int j = 0; j < chubiks.Count; j++)
-                    {
-                        if (chubiks[j].Name.Equals(ids[i], System.StringComparison.OrdinalIgnoreCase))
-                        {
-                            visible = chubiks[j].IsFound;
-                            break;
-                        }
-                    }
-                }
-
-                child.gameObject.SetActive(visible);
-                var rt = child.GetComponent<RectTransform>();
-                if (rt != null && visible)
-                {
-                    rt.anchoredPosition = foundCount == 1
-                        ? new Vector2(0f, 6f)
-                        : defaultPositions[i];
-                }
-            }
-        }
-
         public void ShowDefeatMenu(string reason)
         {
-            Time.timeScale = 1f;
-            StopActiveIntroRoutine();
-            _isSubmittingLogin = false;
+            ResetMenuFlowState();
             _returnPanelAfterSaves = defeatPanel;
-
-            if (defeatReasonText != null)
-            {
-                defeatReasonText.text = reason;
-            }
-
+            if (defeatReasonText != null) defeatReasonText.text = reason;
             SetActivePanel(defeatPanel);
         }
 
         public void OnPlayClicked()
         {
-            Time.timeScale = 1f;
-            StopActiveIntroRoutine();
-            _isSubmittingLogin = false;
-
-            if (difficultySelectPanel != null)
-            {
-                SetActivePanel(difficultySelectPanel);
-            }
-            else
-            {
-                StartIntroWithDifficulty(DifficultyLevel.Easy);
-            }
+            ResetMenuFlowState();
+            if (difficultySelectPanel != null) SetActivePanel(difficultySelectPanel);
+            else StartIntroWithDifficulty(DifficultyLevel.Easy);
         }
 
         public void OnSelectEasyClicked() => StartIntroWithDifficulty(DifficultyLevel.Easy);
         public void OnSelectMediumClicked() => StartIntroWithDifficulty(DifficultyLevel.Medium);
         public void OnSelectHardClicked() => StartIntroWithDifficulty(DifficultyLevel.Hard);
-
-        private void StartIntroWithDifficulty(DifficultyLevel level)
-        {
-            Time.timeScale = 1f;
-            if (storyController != null)
-            {
-                storyController.SetDifficulty(level);
-            }
-
-            CacheChubikStartPositions();
-            StopActiveIntroRoutine();
-            _isSubmittingLogin = false;
-
-            ResetIntroVisuals();
-            SetActivePanel(introRegistrationPanel);
-            _activeIntroRoutine = StartCoroutine(PlayIntroSequenceRoutine());
-        }
 
         public void OnRulesClicked()
         {
@@ -292,45 +176,27 @@ namespace Chubiki.UnityBridge
 
         public void OnSavesClicked()
         {
-            if (victoryPanel != null && victoryPanel.activeSelf)
-                _returnPanelAfterSaves = victoryPanel;
-            else if (pauseMenuPanel != null && pauseMenuPanel.activeSelf)
-                _returnPanelAfterSaves = pauseMenuPanel;
-            else
-                _returnPanelAfterSaves = mainMenuPanel;
+            if (victoryPanel != null && victoryPanel.activeSelf) _returnPanelAfterSaves = victoryPanel;
+            else if (pauseMenuPanel != null && pauseMenuPanel.activeSelf) _returnPanelAfterSaves = pauseMenuPanel;
+            else _returnPanelAfterSaves = mainMenuPanel;
 
             SetActivePanel(savesPanel);
             RefreshSavesList();
         }
 
-        public void OnBackClicked()
-        {
-            GameObject? target = _returnPanelAfterSaves != null ? _returnPanelAfterSaves : mainMenuPanel;
-            SetActivePanel(target);
-        }
+        public void OnBackClicked() =>
+            SetActivePanel(_returnPanelAfterSaves != null ? _returnPanelAfterSaves : mainMenuPanel);
 
         public void OnBackToMainMenuClicked()
         {
-            if (storyController != null)
-            {
-                storyController.ReturnToMainMenu();
-            }
-            else
-            {
-                ShowMainMenu();
-            }
+            if (storyController != null) storyController.ReturnToMainMenu();
+            else ShowMainMenu();
         }
 
         public void OnResumeClicked()
         {
-            if (storyController != null)
-            {
-                storyController.ResumeFromPause();
-            }
-            else
-            {
-                HidePauseMenu();
-            }
+            if (storyController != null) storyController.ResumeFromPause();
+            else HidePauseMenu();
         }
 
         public void OnExitClicked()
@@ -342,32 +208,131 @@ namespace Chubiki.UnityBridge
 #endif
         }
 
+        // --- Интро-сцена регистрации и авто-печать пароля ---
+
         public void OnConfirmLoginClicked()
         {
-            if (_isSubmittingLogin)
-            {
-                return;
-            }
-
+            if (_isSubmittingLogin) return;
             string rawLogin = loginInput != null ? loginInput.text.Trim() : string.Empty;
             if (string.IsNullOrWhiteSpace(rawLogin))
             {
-                if (loginErrorText != null)
-                {
-                    loginErrorText.text = "Введите логин (никнейм), чтобы начать!";
-                }
-
+                if (loginErrorText != null) loginErrorText.text = "Введите логин (никнейм), чтобы начать!";
                 return;
             }
 
-            if (loginErrorText != null)
-            {
-                loginErrorText.text = string.Empty;
-            }
-
+            if (loginErrorText != null) loginErrorText.text = string.Empty;
             StopActiveIntroRoutine();
             _isSubmittingLogin = true;
             _activeIntroRoutine = StartCoroutine(AutoTypePasswordAndStartRoutine(rawLogin));
+        }
+
+        public void OnSkipIntroClicked()
+        {
+            if (!_isIntroPlaying && (loginCard == null || loginCard.activeSelf)) return;
+
+            StopActiveIntroRoutine();
+            ApplyScatterProgress(1f);
+
+            if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
+            if (heroLineText != null) heroLineText.text = string.Empty;
+            ShowLoginCard();
+        }
+
+        private void StartIntroWithDifficulty(DifficultyLevel level)
+        {
+            ResetMenuFlowState();
+            if (storyController != null) storyController.SetDifficulty(level);
+            CacheChubikStartPositions();
+            ResetIntroVisuals();
+            SetActivePanel(introRegistrationPanel);
+            _activeIntroRoutine = StartCoroutine(PlayIntroSequenceRoutine());
+        }
+
+        private IEnumerator PlayIntroSequenceRoutine()
+        {
+            _isIntroPlaying = true;
+            yield return new WaitForSeconds(preScatterPause);
+
+            if (plob != null || blim != null || nano != null || dap != null)
+            {
+                for (float t = 0f; t < 1f; t += Time.deltaTime * scatterSpeed)
+                {
+                    ApplyScatterProgress(t);
+                    yield return null;
+                }
+                ApplyScatterProgress(1f);
+            }
+
+            if (heroLineText != null)
+            {
+                heroLineText.maxVisibleCharacters = int.MaxValue;
+                if (dialogueBoxPanel != null)
+                {
+                    dialogueBoxPanel.SetActive(true);
+                    PrepareDialogueBoxForIntro();
+                }
+
+                heroLineText.text = "Стойте, вы куда?";
+                yield return new WaitForSeconds(lineDelay);
+                heroLineText.text = "*блин, опять разбежались, что-то Claude напутал*";
+                yield return new WaitForSeconds(lineDelay);
+                if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
+            }
+
+            _isIntroPlaying = false;
+            ShowLoginCard();
+            _activeIntroRoutine = null;
+        }
+
+        /// <summary>Плавно раскладывает 4 маскотов в интро (SmoothStep; Нано улетает выше остальных).</summary>
+        private void ApplyScatterProgress(float t)
+        {
+            float ct = Mathf.Clamp01(t);
+            float eased = ct * ct * (3f - 2f * ct);
+            float nt = Mathf.Clamp01(t * 1.25f);
+            float nanoEased = nt * nt * (3f - 2f * nt);
+            Vector2 nanoOffset = new Vector2(nanoScatterOffset.x, Mathf.Max(nanoScatterOffset.y, 1650f));
+
+            if (plob != null) plob.anchoredPosition = Vector2.Lerp(_plobStart, _plobStart + plobScatterOffset, eased);
+            if (blim != null) blim.anchoredPosition = Vector2.Lerp(_blimStart, _blimStart + blimScatterOffset, eased);
+            if (nano != null) nano.anchoredPosition = Vector2.Lerp(_nanoStart, _nanoStart + nanoOffset, nanoEased);
+            if (dap != null) dap.anchoredPosition = Vector2.Lerp(_dapStart, _dapStart + dapScatterOffset, eased);
+        }
+
+        private IEnumerator AutoTypePasswordAndStartRoutine(string login)
+        {
+            if (continueButton != null) continueButton.interactable = false;
+            if (loginInput != null) loginInput.interactable = false;
+
+            if (passwordDisplayText != null)
+            {
+                passwordDisplayText.text = string.Empty;
+                for (int i = 0; i < 8; i++)
+                {
+                    passwordDisplayText.text += "*";
+                    yield return new WaitForSeconds(autoPasswordCharDelay);
+                }
+            }
+
+            yield return new WaitForSeconds(0.2f);
+            HideAllPanels();
+            _isSubmittingLogin = false;
+            _activeIntroRoutine = null;
+
+            if (storyController != null)
+                storyController.BeginGameWithLogin(login, playIntroDialogue: heroLineText == null);
+        }
+
+        private void ShowLoginCard()
+        {
+            if (skipIntroButton != null) skipIntroButton.gameObject.SetActive(false);
+            if (loginCard != null) loginCard.SetActive(true);
+            if (loginInput != null)
+            {
+                loginInput.interactable = true;
+                loginInput.ActivateInputField();
+            }
+            if (continueButton != null) continueButton.interactable = true;
         }
 
         private void ResetIntroVisuals()
@@ -383,7 +348,6 @@ namespace Chubiki.UnityBridge
                 loginInput.text = string.Empty;
                 loginInput.interactable = loginCard != null;
             }
-
             if (passwordDisplayText != null) passwordDisplayText.text = string.Empty;
             if (loginErrorText != null) loginErrorText.text = string.Empty;
             if (heroLineText != null) heroLineText.text = string.Empty;
@@ -392,132 +356,31 @@ namespace Chubiki.UnityBridge
             if (skipIntroButton != null) skipIntroButton.gameObject.SetActive(true);
         }
 
-        public void OnSkipIntroClicked()
-        {
-            if (!_isIntroPlaying && (loginCard == null || loginCard.activeSelf))
-            {
-                return;
-            }
-
-            StopActiveIntroRoutine();
-            _isIntroPlaying = false;
-
-            Vector2 effectiveNanoOffset = new Vector2(nanoScatterOffset.x, Mathf.Max(nanoScatterOffset.y, 1650f));
-            if (plob != null) plob.anchoredPosition = _plobStart + plobScatterOffset;
-            if (blim != null) blim.anchoredPosition = _blimStart + blimScatterOffset;
-            if (nano != null) nano.anchoredPosition = _nanoStart + effectiveNanoOffset;
-            if (dap != null) dap.anchoredPosition = _dapStart + dapScatterOffset;
-
-            if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
-            if (heroLineText != null) heroLineText.text = string.Empty;
-            if (skipIntroButton != null) skipIntroButton.gameObject.SetActive(false);
-
-            if (loginCard != null) loginCard.SetActive(true);
-            if (loginInput != null)
-            {
-                loginInput.interactable = true;
-                loginInput.ActivateInputField();
-            }
-
-            if (continueButton != null) continueButton.interactable = true;
-        }
-
-        private IEnumerator PlayIntroSequenceRoutine()
-        {
-            _isIntroPlaying = true;
-            yield return new WaitForSeconds(preScatterPause);
-
-            if (plob != null || blim != null || nano != null || dap != null)
-            {
-                Vector2 effectiveNanoOffset = new Vector2(nanoScatterOffset.x, Mathf.Max(nanoScatterOffset.y, 1650f));
-                float t = 0f;
-                while (t < 1f)
-                {
-                    t += Time.deltaTime * scatterSpeed;
-                    if (plob != null) plob.anchoredPosition = Vector2.Lerp(_plobStart, _plobStart + plobScatterOffset, t);
-                    if (blim != null) blim.anchoredPosition = Vector2.Lerp(_blimStart, _blimStart + blimScatterOffset, t);
-                    if (nano != null) nano.anchoredPosition = Vector2.Lerp(_nanoStart, _nanoStart + effectiveNanoOffset, Mathf.Clamp01(t * 1.25f));
-                    if (dap != null) dap.anchoredPosition = Vector2.Lerp(_dapStart, _dapStart + dapScatterOffset, t);
-                    yield return null;
-                }
-            }
-
-            if (heroLineText != null)
-            {
-                if (dialogueBoxPanel != null)
-                {
-                    dialogueBoxPanel.SetActive(true);
-                    PrepareDialogueBoxForIntro();
-                }
-
-                heroLineText.text = "Стойте, вы куда?";
-                yield return new WaitForSeconds(lineDelay);
-
-                heroLineText.text = "*блин, опять разбежались, что-то Claude напутал*";
-                yield return new WaitForSeconds(lineDelay);
-                if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
-            }
-
-            _isIntroPlaying = false;
-            if (skipIntroButton != null) skipIntroButton.gameObject.SetActive(false);
-            if (loginCard != null) loginCard.SetActive(true);
-            if (loginInput != null)
-            {
-                loginInput.interactable = true;
-                loginInput.ActivateInputField();
-            }
-
-            if (continueButton != null) continueButton.interactable = true;
-            _activeIntroRoutine = null;
-        }
-
-        private IEnumerator AutoTypePasswordAndStartRoutine(string login)
-        {
-            if (continueButton != null) continueButton.interactable = false;
-            if (loginInput != null) loginInput.interactable = false;
-
-            if (passwordDisplayText != null)
-            {
-                passwordDisplayText.text = string.Empty;
-                const int asteriskCount = 8;
-
-                for (int i = 0; i < asteriskCount; i++)
-                {
-                    passwordDisplayText.text += "*";
-                    yield return new WaitForSeconds(autoPasswordCharDelay);
-                }
-            }
-
-            yield return new WaitForSeconds(0.2f);
-
-            HideAllPanels();
-            _isSubmittingLogin = false;
-            _activeIntroRoutine = null;
-
-            bool shouldPlayJsonIntro = heroLineText == null;
-            if (storyController != null)
-            {
-                storyController.BeginGameWithLogin(login, playIntroDialogue: shouldPlayJsonIntro);
-            }
-        }
-
         private void PrepareDialogueBoxForIntro()
         {
-            if (dialogueBoxPanel == null)
-            {
-                return;
-            }
-
+            if (dialogueBoxPanel == null) return;
             Transform? choice0 = dialogueBoxPanel.transform.Find("ChoiceBtn_0");
             if (choice0 != null) choice0.gameObject.SetActive(false);
             Transform? choice1 = dialogueBoxPanel.transform.Find("ChoiceBtn_1");
             if (choice1 != null) choice1.gameObject.SetActive(false);
 
-            Transform? speakerTr = dialogueBoxPanel.transform.Find("DialogueSpeakerText");
+            Transform? speakerTr = dialogueBoxPanel.transform.Find("SpeakerNameText");
+            if (speakerTr == null) speakerTr = dialogueBoxPanel.transform.Find("DialogueSpeakerText");
             if (speakerTr != null)
             {
                 TMP_Text? speakerTmp = speakerTr.GetComponent<TMP_Text>();
-                if (speakerTmp != null) speakerTmp.text = "Ты";
+                if (speakerTmp != null)
+                {
+                    speakerTmp.text = "Ты";
+                    speakerTmp.color = new Color(0.90f, 0.15f, 0.42f, 1f);
+                }
+            }
+
+            Transform? badgeTr = dialogueBoxPanel.transform.Find("SpeakerBadge");
+            if (badgeTr != null)
+            {
+                Image? badgeImg = badgeTr.GetComponent<Image>();
+                if (badgeImg != null) badgeImg.color = Color.white;
             }
 
             Transform? hintTr = dialogueBoxPanel.transform.Find("DialogueNextHintText");
@@ -528,51 +391,185 @@ namespace Chubiki.UnityBridge
             }
         }
 
+        private void UpdateVictoryChubiksGroup(int foundCount, IReadOnlyList<CharacterRole>? chubiks)
+        {
+            if (victoryChubiksGroup == null) return;
+
+            string[] ids = { "Plob", "Blim", "Nano", "Dap" };
+            Vector2[] positions = { new(-150f, 0f), new(-50f, 6f), new(50f, 6f), new(150f, 0f) };
+
+            for (int i = 0; i < ids.Length; i++)
+            {
+                Transform? child = victoryChubiksGroup.Find(ids[i]);
+                if (child == null) continue;
+
+                bool visible = true;
+                if (chubiks is not null)
+                {
+                    for (int j = 0; j < chubiks.Count; j++)
+                    {
+                        if (chubiks[j].Name.Equals(ids[i], System.StringComparison.OrdinalIgnoreCase))
+                        {
+                            visible = chubiks[j].IsFound;
+                            break;
+                        }
+                    }
+                }
+
+                child.gameObject.SetActive(visible);
+                var rt = child.GetComponent<RectTransform>();
+                if (rt != null && visible) rt.anchoredPosition = foundCount == 1 ? new Vector2(0f, 6f) : positions[i];
+            }
+        }
+
+        // --- Прокручиваемая таблица рекордов (до 100 записей) ---
+
         private void RefreshSavesList()
         {
-            if (savesListText == null)
-            {
-                return;
-            }
-
             int playerCount = storyController != null ? storyController.GetRegisteredPlayerCount() : 0;
             IReadOnlyList<GameRecord> records = storyController != null
-                ? storyController.GetTopRecords()
+                ? storyController.GetTopRecords(100)
                 : System.Array.Empty<GameRecord>();
 
-            var sb = new StringBuilder();
-            if (playerCount > 0)
-            {
-                sb.AppendLine($"Зарегистрировано игроков в SQL: {playerCount}");
-                sb.AppendLine();
-            }
+            if (savesMetaText != null)
+                savesMetaText.text = playerCount > 0
+                    ? $"Игроков в SQL: {playerCount}   •   Показано записей: {records.Count} (до 100)"
+                    : $"Показано записей: {records.Count} (до 100)";
 
-            if (records.Count == 0)
+            if (savesContent != null)
             {
-                sb.Append("Пока нет сохранённых рекордов.\nПройдите игру, чтобы стать первым!");
-                savesListText.text = sb.ToString();
+                if (savesListText != null) savesListText.gameObject.SetActive(false);
+                // Очищаем старые строки перед повторным открытием, чтобы не было дублей
+                for (int i = savesContent.childCount - 1; i >= 0; i--) Destroy(savesContent.GetChild(i).gameObject);
+
+                TMP_FontAsset? font = savesTableFont != null ? savesTableFont : (savesListText != null ? savesListText.font : null);
+                if (records.Count == 0) CreateEmptyRecordsRow(font);
+                else for (int i = 0; i < records.Count; i++) CreateRecordRow(i, records[i], font);
+
+                Canvas.ForceUpdateCanvases();
+                if (savesScrollRect != null) savesScrollRect.verticalNormalizedPosition = 1f;
                 return;
             }
 
-            for (int i = 0; i < records.Count; i++)
-            {
-                GameRecord r = records[i];
-                sb.AppendLine($"{i + 1}. {r.PlayerName} — {TimeFormatter.FormatDuration(r.TimeSeconds)} | Настроение: {r.FinalMood} | {r.Difficulty}");
-            }
-
+            // Резервный текстовый вывод, если сцена ещё не пересобиралась через ChubikiSceneSetup
+            if (savesListText == null) return;
+            var sb = new StringBuilder();
+            if (playerCount > 0) sb.AppendLine($"Зарегистрировано игроков в SQL: {playerCount}\n");
+            if (records.Count == 0)
+                sb.Append("Пока нет сохранённых рекордов.\nПройдите игру, чтобы стать первым!");
+            else
+                for (int i = 0; i < records.Count; i++)
+                    sb.AppendLine($"{i + 1}. {records[i].PlayerName} — {records[i].EndingTitle} ({records[i].FoundCount}/4) • {TimeFormatter.FormatDuration(records[i].TimeSeconds)} • {records[i].Difficulty}");
             savesListText.text = sb.ToString();
         }
 
-        private void SetActivePanel(GameObject? targetPanel)
+        private void CreateEmptyRecordsRow(TMP_FontAsset? font)
         {
-            if (mainMenuPanel != null) mainMenuPanel.SetActive(targetPanel == mainMenuPanel);
-            if (difficultySelectPanel != null) difficultySelectPanel.SetActive(targetPanel == difficultySelectPanel);
-            if (rulesPanel != null) rulesPanel.SetActive(targetPanel == rulesPanel);
-            if (savesPanel != null) savesPanel.SetActive(targetPanel == savesPanel);
-            if (introRegistrationPanel != null) introRegistrationPanel.SetActive(targetPanel == introRegistrationPanel);
-            if (pauseMenuPanel != null) pauseMenuPanel.SetActive(targetPanel == pauseMenuPanel);
-            if (victoryPanel != null) victoryPanel.SetActive(targetPanel == victoryPanel);
-            if (defeatPanel != null) defeatPanel.SetActive(targetPanel == defeatPanel);
+            if (savesContent == null) return;
+            var row = CreateRowBox("EmptyRow", 90f, new Color(1f, 0.976f, 0.969f, 0.94f));
+            CreateRowCell(row, "Message", "Пока нет сохранённых рекордов.\nПройди игру, чтобы появиться в таблице!",
+                0.04f, 0.96f, TextAlignmentOptions.Center, new Color(0.28f, 0.22f, 0.26f, 1f), font, false, 23f);
+        }
+
+        private void CreateRecordRow(int index, GameRecord r, TMP_FontAsset? font)
+        {
+            if (savesContent == null) return;
+            Color bg = index == 0
+                ? new Color(1.00f, 0.961f, 0.839f, 1f)
+                : (index % 2 == 0 ? new Color(1.00f, 0.976f, 0.969f, 1f) : new Color(1.00f, 0.922f, 0.906f, 1f));
+            Color mainText = new Color(0.14f, 0.12f, 0.16f, 1f);
+            Color foundColor = r.FoundCount switch
+            {
+                >= 4 => new Color(0.11f, 0.54f, 0.29f, 1f),
+                >= 2 => new Color(0.77f, 0.46f, 0.00f, 1f),
+                1 => new Color(0.85f, 0.17f, 0.42f, 1f),
+                _ => new Color(0.48f, 0.42f, 0.45f, 1f)
+            };
+
+            Transform row = CreateRowBox($"RecordRow_{index + 1}", 48f, bg);
+            CreateRowCell(row, "Rank", (index + 1).ToString(), 0.00f, 0.06f, TextAlignmentOptions.Center,
+                index == 0 ? new Color(0.75f, 0.45f, 0.00f, 1f) : mainText, font, true, 21f);
+            CreateRowCell(row, "Player", r.PlayerName, 0.06f, 0.25f, TextAlignmentOptions.MidlineLeft, mainText, font, true, 21f);
+            CreateRowCell(row, "Ending", r.EndingTitle, 0.25f, 0.57f, TextAlignmentOptions.MidlineLeft, mainText, font, false, 20f);
+            CreateRowCell(row, "Found", $"{r.FoundCount}/4", 0.57f, 0.70f, TextAlignmentOptions.Center, foundColor, font, true, 21f);
+            CreateRowCell(row, "Time", TimeFormatter.FormatDuration(r.TimeSeconds), 0.70f, 0.85f, TextAlignmentOptions.Center, mainText, font, true, 21f);
+            CreateRowCell(row, "Diff", r.Difficulty.ToString(), 0.85f, 1.00f, TextAlignmentOptions.Center, new Color(0.38f, 0.30f, 0.35f, 1f), font, false, 20f);
+        }
+
+        private Transform CreateRowBox(string name, float height, Color bgColor)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(LayoutElement));
+            go.transform.SetParent(savesContent, worldPositionStays: false);
+            var le = go.GetComponent<LayoutElement>();
+            le.minHeight = height;
+            le.preferredHeight = height;
+            var img = go.GetComponent<Image>();
+            img.color = bgColor;
+            img.raycastTarget = false;
+            return go.transform;
+        }
+
+        private static void CreateRowCell(
+            Transform parent, string name, string text, float minX, float maxX,
+            TextAlignmentOptions align, Color color, TMP_FontAsset? font, bool bold, float maxSize)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+            go.transform.SetParent(parent, worldPositionStays: false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(minX, 0f);
+            rt.anchorMax = new Vector2(maxX, 1f);
+            rt.offsetMin = new Vector2(6f, 2f);
+            rt.offsetMax = new Vector2(-6f, -2f);
+
+            var tmp = go.GetComponent<TextMeshProUGUI>();
+            tmp.text = text;
+            tmp.color = color;
+            tmp.alignment = align;
+            tmp.fontSize = maxSize;
+            tmp.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 15f;
+            tmp.fontSizeMax = maxSize;
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            tmp.overflowMode = TextOverflowModes.Ellipsis;
+            tmp.raycastTarget = false;
+            if (font != null) tmp.font = font;
+        }
+
+        // --- Общие утилиты меню ---
+
+        private void CacheChubikStartPositions()
+        {
+            if (_positionsCached) return;
+            if (plob != null) _plobStart = plob.anchoredPosition;
+            if (blim != null) _blimStart = blim.anchoredPosition;
+            if (nano != null) _nanoStart = nano.anchoredPosition;
+            if (dap != null) _dapStart = dap.anchoredPosition;
+            _positionsCached = true;
+        }
+
+        private void ResetMenuFlowState()
+        {
+            Time.timeScale = 1f;
+            StopActiveIntroRoutine();
+            _isSubmittingLogin = false;
+        }
+
+        private void SetActivePanel(GameObject? target)
+        {
+            TogglePanel(mainMenuPanel, target);
+            TogglePanel(difficultySelectPanel, target);
+            TogglePanel(rulesPanel, target);
+            TogglePanel(savesPanel, target);
+            TogglePanel(introRegistrationPanel, target);
+            TogglePanel(pauseMenuPanel, target);
+            TogglePanel(victoryPanel, target);
+            TogglePanel(defeatPanel, target);
+        }
+
+        private static void TogglePanel(GameObject? panel, GameObject? target)
+        {
+            if (panel != null) panel.SetActive(panel == target);
         }
 
         private void HideAllPanels()

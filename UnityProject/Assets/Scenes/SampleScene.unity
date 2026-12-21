@@ -186,7 +186,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4288568552
   m_fontColor: {r: 0.91, g: 0.36, b: 0.62, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -199,7 +199,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -270,6 +270,7 @@ GameObject:
   - component: {fileID: 29456582}
   - component: {fileID: 29456581}
   - component: {fileID: 29456580}
+  - component: {fileID: 29456583}
   m_Layer: 0
   m_Name: Btn_Medium
   m_TagString: Untagged
@@ -392,6 +393,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 29456578}
   m_CullTransparentMesh: 1
+--- !u!114 &29456583
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 29456578}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &52587978
 GameObject:
   m_ObjectHideFlags: 0
@@ -406,6 +422,7 @@ GameObject:
   - component: {fileID: 52587980}
   - component: {fileID: 52587984}
   - component: {fileID: 52587983}
+  - component: {fileID: 52587985}
   m_Layer: 0
   m_Name: Nano_NPC
   m_TagString: Untagged
@@ -624,6 +641,27 @@ Rigidbody2D:
   m_SleepingMode: 1
   m_CollisionDetection: 0
   m_Constraints: 4
+--- !u!114 &52587985
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 52587978}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f6b01719099d5fcba812314711683d99, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.ChubikAnimator2D
+  idleSprite: {fileID: -7041158940395326525, guid: cfd03e5f066f19e488dfe3749469b941, type: 3}
+  blinkSprite: {fileID: 3651156493038976860, guid: bc5faf9f26e391834925f788c44be904, type: 3}
+  breatheSpeed: 3.4
+  breatheAmount: 0.045
+  walkTiltDegrees: 5
+  walkBounceAmount: 0.06
+  minBlinkInterval: 1.8
+  maxBlinkInterval: 3.4
+  blinkDuration: 0.18
 --- !u!1 &60608908
 GameObject:
   m_ObjectHideFlags: 0
@@ -774,6 +812,8 @@ GameObject:
   - component: {fileID: 88266379}
   - component: {fileID: 88266381}
   - component: {fileID: 88266380}
+  - component: {fileID: 88266383}
+  - component: {fileID: 88266382}
   m_Layer: 0
   m_Name: VictoryPanel
   m_TagString: Untagged
@@ -846,6 +886,37 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 88266378}
   m_CullTransparentMesh: 1
+--- !u!114 &88266382
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 88266378}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73cc0e082ecbbc29080c93f78b22fda7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiPanelTransition2D
+  duration: 0.18
+  startScale: 0.94
+  _canvasGroup: {fileID: 0}
+  _baseScale: {x: 1, y: 1, z: 1}
+  _scaleCached: 0
+  _elapsed: 0
+  _animating: 0
+--- !u!225 &88266383
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 88266378}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &99444060
 GameObject:
   m_ObjectHideFlags: 0
@@ -984,6 +1055,82 @@ CanvasRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 99444060}
+  m_CullTransparentMesh: 1
+--- !u!1 &105490039
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 105490040}
+  - component: {fileID: 105490042}
+  - component: {fileID: 105490041}
+  m_Layer: 0
+  m_Name: BorderFrame
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &105490040
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 105490039}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1255905015}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &105490041
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 105490039}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 0.95, g: 0.45, b: 0.48, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: -860879705913292885, guid: 0d73de5ede9bf4272923c2572938c6af, type: 3}
+  m_Type: 1
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &105490042
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 105490039}
   m_CullTransparentMesh: 1
 --- !u!1 &117921159
 GameObject:
@@ -1319,6 +1466,7 @@ GameObject:
   - component: {fileID: 149199066}
   - component: {fileID: 149199065}
   - component: {fileID: 149199064}
+  - component: {fileID: 149199067}
   m_Layer: 0
   m_Name: Btn_MainMenu
   m_TagString: Untagged
@@ -1441,6 +1589,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 149199062}
   m_CullTransparentMesh: 1
+--- !u!114 &149199067
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 149199062}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &175996270
 GameObject:
   m_ObjectHideFlags: 0
@@ -1612,7 +1775,7 @@ MonoBehaviour:
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0, g: 0, b: 0, a: 1}
+  m_fontColor: {r: 0.16, g: 0.14, b: 0.18, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1807,6 +1970,7 @@ GameObject:
   - component: {fileID: 249236359}
   - component: {fileID: 249236358}
   - component: {fileID: 249236357}
+  - component: {fileID: 249236360}
   m_Layer: 0
   m_Name: Btn_Easy
   m_TagString: Untagged
@@ -1929,6 +2093,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 249236355}
   m_CullTransparentMesh: 1
+--- !u!114 &249236360
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 249236355}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &257503386
 GameObject:
   m_ObjectHideFlags: 0
@@ -2110,6 +2289,7 @@ GameObject:
   - component: {fileID: 294865079}
   - component: {fileID: 294865078}
   - component: {fileID: 294865080}
+  - component: {fileID: 294865081}
   m_Layer: 0
   m_Name: ChoiceBtn_0
   m_TagString: Untagged
@@ -2130,6 +2310,7 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 1869206088}
   - {fileID: 611517993}
   m_Father: {fileID: 1255905015}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -2151,7 +2332,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.92, g: 0.94, b: 0.98, a: 1}
+  m_Color: {r: 1, g: 0.92, b: 0.9, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -2220,6 +2401,21 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &294865081
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 294865076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &310059097
 GameObject:
   m_ObjectHideFlags: 0
@@ -2652,7 +2848,7 @@ MonoBehaviour:
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0, g: 0, b: 0, a: 1}
+  m_fontColor: {r: 0.16, g: 0.14, b: 0.18, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -2664,7 +2860,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -3122,6 +3318,7 @@ GameObject:
   - component: {fileID: 390523418}
   - component: {fileID: 390523417}
   - component: {fileID: 390523416}
+  - component: {fileID: 390523419}
   m_Layer: 0
   m_Name: Btn_Back
   m_TagString: Untagged
@@ -3244,6 +3441,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 390523414}
   m_CullTransparentMesh: 1
+--- !u!114 &390523419
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 390523414}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &406027028
 GameObject:
   m_ObjectHideFlags: 0
@@ -3256,6 +3468,7 @@ GameObject:
   - component: {fileID: 406027032}
   - component: {fileID: 406027031}
   - component: {fileID: 406027030}
+  - component: {fileID: 406027033}
   m_Layer: 0
   m_Name: Btn_Saves
   m_TagString: Untagged
@@ -3378,6 +3591,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 406027028}
   m_CullTransparentMesh: 1
+--- !u!114 &406027033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 406027028}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &412869875
 GameObject:
   m_ObjectHideFlags: 0
@@ -3559,6 +3787,7 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 521062654}
   - {fileID: 1987750054}
   - {fileID: 672104380}
   - {fileID: 917760449}
@@ -3859,6 +4088,7 @@ GameObject:
   - component: {fileID: 466017311}
   - component: {fileID: 466017310}
   - component: {fileID: 466017309}
+  - component: {fileID: 466017312}
   m_Layer: 0
   m_Name: Btn_Quit
   m_TagString: Untagged
@@ -3981,6 +4211,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 466017307}
   m_CullTransparentMesh: 1
+--- !u!114 &466017312
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 466017307}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &468430208
 GameObject:
   m_ObjectHideFlags: 0
@@ -4131,6 +4376,8 @@ GameObject:
   - component: {fileID: 473740725}
   - component: {fileID: 473740727}
   - component: {fileID: 473740726}
+  - component: {fileID: 473740729}
+  - component: {fileID: 473740728}
   m_Layer: 0
   m_Name: DifficultySelectPanel
   m_TagString: Untagged
@@ -4201,6 +4448,114 @@ CanvasRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 473740724}
+  m_CullTransparentMesh: 1
+--- !u!114 &473740728
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 473740724}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73cc0e082ecbbc29080c93f78b22fda7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiPanelTransition2D
+  duration: 0.18
+  startScale: 0.94
+  _canvasGroup: {fileID: 0}
+  _baseScale: {x: 1, y: 1, z: 1}
+  _scaleCached: 0
+  _elapsed: 0
+  _animating: 0
+--- !u!225 &473740729
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 473740724}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
+--- !u!1 &521062653
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 521062654}
+  - component: {fileID: 521062656}
+  - component: {fileID: 521062655}
+  m_Layer: 0
+  m_Name: HudBackdrop
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &521062654
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 521062653}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1829440798}
+  m_Father: {fileID: 436485355}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 28, y: 16}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &521062655
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 521062653}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 0.97, b: 0.95, a: 0.88}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: 0}
+  m_Type: 0
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &521062656
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 521062653}
   m_CullTransparentMesh: 1
 --- !u!1 &534495165
 GameObject:
@@ -4353,6 +4708,7 @@ GameObject:
   - component: {fileID: 540679447}
   - component: {fileID: 540679446}
   - component: {fileID: 540679445}
+  - component: {fileID: 540679448}
   m_Layer: 0
   m_Name: Btn_Quit
   m_TagString: Untagged
@@ -4475,6 +4831,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 540679443}
   m_CullTransparentMesh: 1
+--- !u!114 &540679448
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 540679443}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &543088285
 GameObject:
   m_ObjectHideFlags: 0
@@ -4487,6 +4858,7 @@ GameObject:
   - component: {fileID: 543088289}
   - component: {fileID: 543088288}
   - component: {fileID: 543088287}
+  - component: {fileID: 543088290}
   m_Layer: 0
   m_Name: Btn_Resume
   m_TagString: Untagged
@@ -4609,6 +4981,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 543088285}
   m_CullTransparentMesh: 1
+--- !u!114 &543088290
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 543088285}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &546024247
 GameObject:
   m_ObjectHideFlags: 0
@@ -4620,6 +5007,7 @@ GameObject:
   - component: {fileID: 546024248}
   - component: {fileID: 546024250}
   - component: {fileID: 546024249}
+  - component: {fileID: 546024251}
   m_Layer: 0
   m_Name: Blim
   m_TagString: Untagged
@@ -4685,6 +5073,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 546024247}
   m_CullTransparentMesh: 1
+--- !u!114 &546024251
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 546024247}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 906541788}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiMascotBounce2D
+  bounceHeight: 6
+  bounceSpeed: 3.2
+  squashAmount: 0.03
 --- !u!1 &552315916
 GameObject:
   m_ObjectHideFlags: 0
@@ -4696,6 +5099,7 @@ GameObject:
   - component: {fileID: 552315917}
   - component: {fileID: 552315919}
   - component: {fileID: 552315918}
+  - component: {fileID: 552315920}
   m_Layer: 0
   m_Name: Dap
   m_TagString: Untagged
@@ -4761,6 +5165,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 552315916}
   m_CullTransparentMesh: 1
+--- !u!114 &552315920
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 552315916}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 906541788}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiMascotBounce2D
+  bounceHeight: 6
+  bounceSpeed: 3.2
+  squashAmount: 0.03
 --- !u!1 &561459360
 GameObject:
   m_ObjectHideFlags: 0
@@ -5012,8 +5431,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
-  m_fontColor: {r: 0.35, g: 0.38, b: 0.45, a: 1}
+    rgba: 4284898419
+  m_fontColor: {r: 0.45, g: 0.36, b: 0.4, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -5025,7 +5444,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -5088,6 +5507,7 @@ GameObject:
   - component: {fileID: 588612475}
   - component: {fileID: 588612474}
   - component: {fileID: 588612473}
+  - component: {fileID: 588612476}
   m_Layer: 0
   m_Name: Btn_MainMenu
   m_TagString: Untagged
@@ -5210,6 +5630,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 588612471}
   m_CullTransparentMesh: 1
+--- !u!114 &588612476
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 588612471}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &595690219
 GameObject:
   m_ObjectHideFlags: 0
@@ -5362,7 +5797,7 @@ MonoBehaviour:
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0, g: 0, b: 0, a: 1}
+  m_fontColor: {r: 0.16, g: 0.14, b: 0.18, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -6093,8 +6528,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4288568552
-  m_fontColor: {r: 0.91, g: 0.36, b: 0.62, a: 1}
+    rgba: 4281213993
+  m_fontColor: {r: 0.16, g: 0.14, b: 0.18, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -6165,6 +6600,82 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 672104379}
   m_CullTransparentMesh: 1
+--- !u!1 &689102412
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 689102413}
+  - component: {fileID: 689102415}
+  - component: {fileID: 689102414}
+  m_Layer: 0
+  m_Name: BorderFrame
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &689102413
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 689102412}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1522491369}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &689102414
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 689102412}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 0.95, g: 0.45, b: 0.48, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: -860879705913292885, guid: 0d73de5ede9bf4272923c2572938c6af, type: 3}
+  m_Type: 1
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &689102415
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 689102412}
+  m_CullTransparentMesh: 1
 --- !u!1 &697509385
 GameObject:
   m_ObjectHideFlags: 0
@@ -6179,6 +6690,7 @@ GameObject:
   - component: {fileID: 697509387}
   - component: {fileID: 697509391}
   - component: {fileID: 697509390}
+  - component: {fileID: 697509392}
   m_Layer: 0
   m_Name: Plob_NPC
   m_TagString: Untagged
@@ -6397,6 +6909,27 @@ Rigidbody2D:
   m_SleepingMode: 1
   m_CollisionDetection: 0
   m_Constraints: 4
+--- !u!114 &697509392
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 697509385}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f6b01719099d5fcba812314711683d99, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.ChubikAnimator2D
+  idleSprite: {fileID: 1620888026347535093, guid: dea3c641d0665977b8b2b1ebd5a0f4d8, type: 3}
+  blinkSprite: {fileID: -1915544146358308022, guid: b42f188f85648f42fb678d34bf18036b, type: 3}
+  breatheSpeed: 2.1
+  breatheAmount: 0.032
+  walkTiltDegrees: 5
+  walkBounceAmount: 0.06
+  minBlinkInterval: 2.8
+  maxBlinkInterval: 5
+  blinkDuration: 0.18
 --- !u!1 &703824478
 GameObject:
   m_ObjectHideFlags: 0
@@ -6593,6 +7126,7 @@ GameObject:
   - component: {fileID: 767223712}
   - component: {fileID: 767223711}
   - component: {fileID: 767223710}
+  - component: {fileID: 767223713}
   m_Layer: 0
   m_Name: Btn_Exit
   m_TagString: Untagged
@@ -6714,6 +7248,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 767223708}
   m_CullTransparentMesh: 1
+--- !u!114 &767223713
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 767223708}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &789283080
 GameObject:
   m_ObjectHideFlags: 0
@@ -6957,8 +7506,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4288568552
-  m_fontColor: {r: 0.91, g: 0.36, b: 0.62, a: 1}
+    rgba: 4281213993
+  m_fontColor: {r: 0.16, g: 0.14, b: 0.18, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -7318,6 +7867,8 @@ GameObject:
   - component: {fileID: 853697156}
   - component: {fileID: 853697158}
   - component: {fileID: 853697157}
+  - component: {fileID: 853697160}
+  - component: {fileID: 853697159}
   m_Layer: 0
   m_Name: PauseMenuPanel
   m_TagString: Untagged
@@ -7389,6 +7940,37 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 853697155}
   m_CullTransparentMesh: 1
+--- !u!114 &853697159
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 853697155}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73cc0e082ecbbc29080c93f78b22fda7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiPanelTransition2D
+  duration: 0.18
+  startScale: 0.94
+  _canvasGroup: {fileID: 0}
+  _baseScale: {x: 1, y: 1, z: 1}
+  _scaleCached: 0
+  _elapsed: 0
+  _animating: 0
+--- !u!225 &853697160
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 853697155}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &869643065
 GameObject:
   m_ObjectHideFlags: 0
@@ -7400,6 +7982,8 @@ GameObject:
   - component: {fileID: 869643066}
   - component: {fileID: 869643068}
   - component: {fileID: 869643067}
+  - component: {fileID: 869643070}
+  - component: {fileID: 869643069}
   m_Layer: 0
   m_Name: DefeatPanel
   m_TagString: Untagged
@@ -7470,6 +8054,37 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 869643065}
   m_CullTransparentMesh: 1
+--- !u!114 &869643069
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 869643065}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73cc0e082ecbbc29080c93f78b22fda7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiPanelTransition2D
+  duration: 0.18
+  startScale: 0.94
+  _canvasGroup: {fileID: 0}
+  _baseScale: {x: 1, y: 1, z: 1}
+  _scaleCached: 0
+  _elapsed: 0
+  _animating: 0
+--- !u!225 &869643070
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 869643065}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &878498944
 GameObject:
   m_ObjectHideFlags: 0
@@ -7753,6 +8368,7 @@ GameObject:
   - component: {fileID: 893492109}
   - component: {fileID: 893492108}
   - component: {fileID: 893492107}
+  - component: {fileID: 893492110}
   m_Layer: 0
   m_Name: Btn_Back
   m_TagString: Untagged
@@ -7875,6 +8491,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 893492105}
   m_CullTransparentMesh: 1
+--- !u!114 &893492110
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 893492105}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &897037474
 GameObject:
   m_ObjectHideFlags: 0
@@ -7967,6 +8598,21 @@ SpriteRenderer:
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
   m_BlendShapeWeights: []
+--- !u!115 &906541788
+MonoScript:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  serializedVersion: 7
+  m_DefaultReferences: {}
+  m_Icon: {fileID: 0}
+  m_Type: 0
+  m_ExecutionOrder: 0
+  m_ClassName: UiMascotBounce2D
+  m_Namespace: Chubiki.UnityBridge
+  m_AssemblyName: Assembly-CSharp
 --- !u!1 &917760448
 GameObject:
   m_ObjectHideFlags: 0
@@ -8034,8 +8680,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4288568552
-  m_fontColor: {r: 0.91, g: 0.36, b: 0.62, a: 1}
+    rgba: 4281213993
+  m_fontColor: {r: 0.16, g: 0.14, b: 0.18, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -8118,6 +8764,7 @@ GameObject:
   - component: {fileID: 938916579}
   - component: {fileID: 938916578}
   - component: {fileID: 938916577}
+  - component: {fileID: 938916580}
   m_Layer: 0
   m_Name: Btn_SkipIntro
   m_TagString: Untagged
@@ -8240,6 +8887,97 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 938916575}
   m_CullTransparentMesh: 1
+--- !u!114 &938916580
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 938916575}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
+--- !u!1 &957802572
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 957802573}
+  - component: {fileID: 957802575}
+  - component: {fileID: 957802574}
+  m_Layer: 0
+  m_Name: BorderFrame
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &957802573
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 957802572}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1436971299}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &957802574
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 957802572}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 0.95, g: 0.45, b: 0.48, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: -860879705913292885, guid: 0d73de5ede9bf4272923c2572938c6af, type: 3}
+  m_Type: 1
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &957802575
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 957802572}
+  m_CullTransparentMesh: 1
 --- !u!1 &981786792
 GameObject:
   m_ObjectHideFlags: 0
@@ -8330,6 +9068,7 @@ GameObject:
   - component: {fileID: 989156526}
   - component: {fileID: 989156530}
   - component: {fileID: 989156529}
+  - component: {fileID: 989156531}
   m_Layer: 0
   m_Name: Blim_NPC
   m_TagString: Untagged
@@ -8548,6 +9287,27 @@ Rigidbody2D:
   m_SleepingMode: 1
   m_CollisionDetection: 0
   m_Constraints: 4
+--- !u!114 &989156531
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 989156524}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f6b01719099d5fcba812314711683d99, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.ChubikAnimator2D
+  idleSprite: {fileID: 903334727945128537, guid: c1a3334f46808f7d09ac352016f43947, type: 3}
+  blinkSprite: {fileID: 297697447001144035, guid: 5387d191a58e1be0696a822957b1e2c7, type: 3}
+  breatheSpeed: 2.5
+  breatheAmount: 0.036
+  walkTiltDegrees: 5
+  walkBounceAmount: 0.06
+  minBlinkInterval: 2
+  maxBlinkInterval: 4
+  blinkDuration: 0.18
 --- !u!1 &994215285
 GameObject:
   m_ObjectHideFlags: 0
@@ -8732,6 +9492,21 @@ SpriteRenderer:
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
   m_BlendShapeWeights: []
+--- !u!115 &1007765359
+MonoScript:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  serializedVersion: 7
+  m_DefaultReferences: {}
+  m_Icon: {fileID: 0}
+  m_Type: 0
+  m_ExecutionOrder: 0
+  m_ClassName: UiButtonFeel2D
+  m_Namespace: Chubiki.UnityBridge
+  m_AssemblyName: Assembly-CSharp
 --- !u!1 &1071984650
 GameObject:
   m_ObjectHideFlags: 0
@@ -8906,6 +9681,7 @@ GameObject:
   - component: {fileID: 1118814548}
   - component: {fileID: 1118814547}
   - component: {fileID: 1118814546}
+  - component: {fileID: 1118814549}
   m_Layer: 0
   m_Name: Btn_Saves
   m_TagString: Untagged
@@ -9027,6 +9803,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1118814544}
   m_CullTransparentMesh: 1
+--- !u!114 &1118814549
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1118814544}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &1129644589
 GameObject:
   m_ObjectHideFlags: 0
@@ -9039,6 +9830,7 @@ GameObject:
   - component: {fileID: 1129644593}
   - component: {fileID: 1129644592}
   - component: {fileID: 1129644591}
+  - component: {fileID: 1129644594}
   m_Layer: 0
   m_Name: Btn_Quit
   m_TagString: Untagged
@@ -9161,6 +9953,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1129644589}
   m_CullTransparentMesh: 1
+--- !u!114 &1129644594
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1129644589}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &1141134816
 GameObject:
   m_ObjectHideFlags: 0
@@ -9506,7 +10313,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4278190080
   m_fontColor: {r: 0, g: 0, b: 0, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -9519,7 +10326,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -10156,6 +10963,8 @@ GameObject:
   - component: {fileID: 1255905015}
   - component: {fileID: 1255905017}
   - component: {fileID: 1255905016}
+  - component: {fileID: 1255905019}
+  - component: {fileID: 1255905018}
   m_Layer: 0
   m_Name: DialogueBoxPanel
   m_TagString: Untagged
@@ -10176,6 +10985,7 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 105490040}
   - {fileID: 357855476}
   - {fileID: 1775790200}
   - {fileID: 583001961}
@@ -10201,14 +11011,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.98, g: 0.98, b: 1, a: 0.97}
+  m_Color: {r: 1, g: 0.97, b: 0.95, a: 0.96}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: -860879705913292885, guid: 0d73de5ede9bf4272923c2572938c6af, type: 3}
+  m_Sprite: {fileID: 0}
   m_Type: 1
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -10226,6 +11036,37 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1255905014}
   m_CullTransparentMesh: 1
+--- !u!114 &1255905018
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1255905014}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73cc0e082ecbbc29080c93f78b22fda7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiPanelTransition2D
+  duration: 0.18
+  startScale: 0.94
+  _canvasGroup: {fileID: 0}
+  _baseScale: {x: 1, y: 1, z: 1}
+  _scaleCached: 0
+  _elapsed: 0
+  _animating: 0
+--- !u!225 &1255905019
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1255905014}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &1263755478
 GameObject:
   m_ObjectHideFlags: 0
@@ -10757,7 +11598,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4278190080
   m_fontColor: {r: 0, g: 0, b: 0, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -10770,7 +11611,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -10896,8 +11737,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4288568552
-  m_fontColor: {r: 0.91, g: 0.36, b: 0.62, a: 1}
+    rgba: 4281213993
+  m_fontColor: {r: 0.16, g: 0.14, b: 0.18, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -11109,6 +11950,7 @@ GameObject:
   - component: {fileID: 1436971301}
   - component: {fileID: 1436971300}
   - component: {fileID: 1436971302}
+  - component: {fileID: 1436971303}
   m_Layer: 0
   m_Name: ChoiceBtn_1
   m_TagString: Untagged
@@ -11129,6 +11971,7 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 957802573}
   - {fileID: 191915209}
   m_Father: {fileID: 1255905015}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -11150,7 +11993,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.92, g: 0.94, b: 0.98, a: 1}
+  m_Color: {r: 1, g: 0.92, b: 0.9, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -11219,6 +12062,21 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &1436971303
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1436971298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &1450362719
 GameObject:
   m_ObjectHideFlags: 0
@@ -11514,6 +12372,83 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1493747533}
   m_CullTransparentMesh: 1
+--- !u!1 &1522491368
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1522491369}
+  - component: {fileID: 1522491371}
+  - component: {fileID: 1522491370}
+  m_Layer: 0
+  m_Name: HudBackdrop
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &1522491369
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1522491368}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 689102413}
+  m_Father: {fileID: 1896005562}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 28, y: 16}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &1522491370
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1522491368}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 0.97, b: 0.95, a: 0.88}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: 0}
+  m_Type: 0
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &1522491371
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1522491368}
+  m_CullTransparentMesh: 1
 --- !u!1 &1553159518
 GameObject:
   m_ObjectHideFlags: 0
@@ -11525,6 +12460,8 @@ GameObject:
   - component: {fileID: 1553159519}
   - component: {fileID: 1553159521}
   - component: {fileID: 1553159520}
+  - component: {fileID: 1553159523}
+  - component: {fileID: 1553159522}
   m_Layer: 0
   m_Name: RulesPanel
   m_TagString: Untagged
@@ -11593,6 +12530,37 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1553159518}
   m_CullTransparentMesh: 1
+--- !u!114 &1553159522
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1553159518}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73cc0e082ecbbc29080c93f78b22fda7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiPanelTransition2D
+  duration: 0.18
+  startScale: 0.94
+  _canvasGroup: {fileID: 0}
+  _baseScale: {x: 1, y: 1, z: 1}
+  _scaleCached: 0
+  _elapsed: 0
+  _animating: 0
+--- !u!225 &1553159523
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1553159518}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &1585141194
 GameObject:
   m_ObjectHideFlags: 0
@@ -11607,6 +12575,7 @@ GameObject:
   - component: {fileID: 1585141196}
   - component: {fileID: 1585141200}
   - component: {fileID: 1585141199}
+  - component: {fileID: 1585141201}
   m_Layer: 0
   m_Name: Dap_NPC
   m_TagString: Untagged
@@ -11825,6 +12794,27 @@ Rigidbody2D:
   m_SleepingMode: 1
   m_CollisionDetection: 0
   m_Constraints: 4
+--- !u!114 &1585141201
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1585141194}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f6b01719099d5fcba812314711683d99, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.ChubikAnimator2D
+  idleSprite: {fileID: -1149957880958689867, guid: 93544ee69ac8fff90b4846de4417de85, type: 3}
+  blinkSprite: {fileID: 0}
+  breatheSpeed: 2.9
+  breatheAmount: 0.048
+  walkTiltDegrees: 5
+  walkBounceAmount: 0.06
+  minBlinkInterval: 3
+  maxBlinkInterval: 5
+  blinkDuration: 0.18
 --- !u!1 &1617620876
 GameObject:
   m_ObjectHideFlags: 0
@@ -11892,7 +12882,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4281213993
   m_fontColor: {r: 0.16, g: 0.14, b: 0.18, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -11905,7 +12895,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -12132,6 +13122,7 @@ GameObject:
   - component: {fileID: 1632736629}
   - component: {fileID: 1632736628}
   - component: {fileID: 1632736627}
+  - component: {fileID: 1632736630}
   m_Layer: 0
   m_Name: Btn_Rules
   m_TagString: Untagged
@@ -12253,6 +13244,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1632736625}
   m_CullTransparentMesh: 1
+--- !u!114 &1632736630
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1632736625}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &1642990086
 GameObject:
   m_ObjectHideFlags: 0
@@ -12342,6 +13348,7 @@ GameObject:
   - component: {fileID: 1670602044}
   - component: {fileID: 1670602043}
   - component: {fileID: 1670602042}
+  - component: {fileID: 1670602045}
   m_Layer: 0
   m_Name: Btn_Hard
   m_TagString: Untagged
@@ -12464,6 +13471,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1670602040}
   m_CullTransparentMesh: 1
+--- !u!114 &1670602045
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1670602040}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &1704055419
 GameObject:
   m_ObjectHideFlags: 0
@@ -12790,6 +13812,7 @@ GameObject:
   - component: {fileID: 1749431347}
   - component: {fileID: 1749431346}
   - component: {fileID: 1749431345}
+  - component: {fileID: 1749431348}
   m_Layer: 0
   m_Name: Btn_Play
   m_TagString: Untagged
@@ -12911,6 +13934,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1749431343}
   m_CullTransparentMesh: 1
+--- !u!114 &1749431348
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1749431343}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &1759720582
 GameObject:
   m_ObjectHideFlags: 0
@@ -12923,6 +13961,7 @@ GameObject:
   - component: {fileID: 1759720586}
   - component: {fileID: 1759720585}
   - component: {fileID: 1759720584}
+  - component: {fileID: 1759720587}
   m_Layer: 0
   m_Name: Btn_Saves
   m_TagString: Untagged
@@ -13045,6 +14084,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1759720582}
   m_CullTransparentMesh: 1
+--- !u!114 &1759720587
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1759720582}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &1769113635
 GameObject:
   m_ObjectHideFlags: 0
@@ -13408,7 +14462,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -13638,6 +14692,7 @@ GameObject:
   - component: {fileID: 1799596275}
   - component: {fileID: 1799596277}
   - component: {fileID: 1799596276}
+  - component: {fileID: 1799596278}
   m_Layer: 0
   m_Name: Plob
   m_TagString: Untagged
@@ -13703,6 +14758,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1799596274}
   m_CullTransparentMesh: 1
+--- !u!114 &1799596278
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1799596274}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 906541788}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiMascotBounce2D
+  bounceHeight: 6
+  bounceSpeed: 3.2
+  squashAmount: 0.03
 --- !u!1 &1800823657
 GameObject:
   m_ObjectHideFlags: 0
@@ -13897,6 +14967,7 @@ GameObject:
   - component: {fileID: 1821338258}
   - component: {fileID: 1821338260}
   - component: {fileID: 1821338259}
+  - component: {fileID: 1821338261}
   m_Layer: 0
   m_Name: Nano
   m_TagString: Untagged
@@ -13962,6 +15033,173 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1821338257}
   m_CullTransparentMesh: 1
+--- !u!114 &1821338261
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1821338257}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 906541788}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiMascotBounce2D
+  bounceHeight: 6
+  bounceSpeed: 3.2
+  squashAmount: 0.03
+--- !u!1 &1829440797
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1829440798}
+  - component: {fileID: 1829440800}
+  - component: {fileID: 1829440799}
+  m_Layer: 0
+  m_Name: BorderFrame
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &1829440798
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1829440797}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 521062654}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &1829440799
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1829440797}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 0.95, g: 0.45, b: 0.48, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: -860879705913292885, guid: 0d73de5ede9bf4272923c2572938c6af, type: 3}
+  m_Type: 1
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &1829440800
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1829440797}
+  m_CullTransparentMesh: 1
+--- !u!1 &1869206087
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1869206088}
+  - component: {fileID: 1869206090}
+  - component: {fileID: 1869206089}
+  m_Layer: 0
+  m_Name: BorderFrame
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &1869206088
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1869206087}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 294865077}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &1869206089
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1869206087}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 0.95, g: 0.45, b: 0.48, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: -860879705913292885, guid: 0d73de5ede9bf4272923c2572938c6af, type: 3}
+  m_Type: 1
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &1869206090
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1869206087}
+  m_CullTransparentMesh: 1
 --- !u!1 &1896005561
 GameObject:
   m_ObjectHideFlags: 0
@@ -13991,6 +15229,7 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 1522491369}
   - {fileID: 1386089168}
   - {fileID: 802204807}
   m_Father: {fileID: 1800823662}
@@ -14143,7 +15382,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4278190080
   m_fontColor: {r: 0, g: 0, b: 0, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -14156,7 +15395,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -14505,6 +15744,7 @@ GameObject:
   - component: {fileID: 1969403616}
   - component: {fileID: 1969403615}
   - component: {fileID: 1969403614}
+  - component: {fileID: 1969403617}
   m_Layer: 0
   m_Name: Btn_MainMenu
   m_TagString: Untagged
@@ -14627,6 +15867,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1969403612}
   m_CullTransparentMesh: 1
+--- !u!114 &1969403617
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1969403612}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &1983063007
 GameObject:
   m_ObjectHideFlags: 0
@@ -14638,6 +15893,8 @@ GameObject:
   - component: {fileID: 1983063008}
   - component: {fileID: 1983063010}
   - component: {fileID: 1983063009}
+  - component: {fileID: 1983063012}
+  - component: {fileID: 1983063011}
   m_Layer: 0
   m_Name: SavesPanel
   m_TagString: Untagged
@@ -14707,6 +15964,37 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1983063007}
   m_CullTransparentMesh: 1
+--- !u!114 &1983063011
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1983063007}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73cc0e082ecbbc29080c93f78b22fda7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiPanelTransition2D
+  duration: 0.18
+  startScale: 0.94
+  _canvasGroup: {fileID: 0}
+  _baseScale: {x: 1, y: 1, z: 1}
+  _scaleCached: 0
+  _elapsed: 0
+  _animating: 0
+--- !u!225 &1983063012
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1983063007}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &1987750053
 GameObject:
   m_ObjectHideFlags: 0
@@ -15421,6 +16709,7 @@ GameObject:
   - component: {fileID: 2099661973}
   - component: {fileID: 2099661972}
   - component: {fileID: 2099661971}
+  - component: {fileID: 2099661974}
   m_Layer: 0
   m_Name: Btn_Back
   m_TagString: Untagged
@@ -15543,6 +16832,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2099661969}
   m_CullTransparentMesh: 1
+--- !u!114 &2099661974
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2099661969}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1007765359}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Chubiki.UnityBridge.UiButtonFeel2D
+  hoverScale: 1.045
+  pressScale: 0.955
+  speed: 18
 --- !u!1 &2101437906
 GameObject:
   m_ObjectHideFlags: 0

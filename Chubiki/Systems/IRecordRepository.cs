@@ -9,7 +9,7 @@ namespace Chubiki.Systems
     public interface IRecordRepository
     {
         List<GameRecord> SaveRecord(GameRecord newRecord);
-        List<GameRecord> LoadTopRecords(int limit = 5);
+        List<GameRecord> LoadTopRecords(int limit = 100);
     }
 }
 

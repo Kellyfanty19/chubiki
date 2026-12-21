@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -9,8 +10,9 @@ using Chubiki.Models;
 namespace Chubiki.Systems
 {
     /// <summary>
-    /// Core Pure C# game engine with event-driven hooks for Unity 2D HUD, animations, and Fungus/Ink.
-    /// Zero Console or UnityEngine dependencies.
+    /// Главное Pure C# ядро игры «Чубики» (без зависимостей от UnityEngine и System.Console).
+    /// Управляет сессией, 4 маскотами, личным и общим настроением, психологией сложностей (Easy/Medium/Hard),
+    /// 5 концовками и сохранением рекордов через SQLite (с резервом в records.txt).
     /// </summary>
     public class GameEngine
     {
@@ -29,10 +31,9 @@ namespace Chubiki.Systems
         public IPlayerRegistry? PlayerRegistry { get; }
         public IRecordRepository RecordRepository { get; }
         public SqliteDatabaseStore? SqliteStore { get; }
-
         public bool IsSessionActive { get; private set; }
 
-        // Event-driven hooks for Unity 2D HUD, Fungus Flowchart, audio & animations
+        // События для реактивного обновления HUD, анимаций и звука в Unity/консоли
         public event Action<int, string>? OnMoodChanged;
         public event Action<CharacterRole?>? OnActiveChubikChanged;
         public event Action<CharacterRole, int, string>? OnCharacterMoodChanged;
@@ -42,17 +43,14 @@ namespace Chubiki.Systems
         public event Action<string>? OnDefeat;
 
         public double ElapsedSeconds => _sessionTimer.Elapsed.TotalSeconds;
-        public int FoundCount => Chubiks.Count(c => c.IsFound);
-        public int OffendedCount => Chubiks.Count(c => c.IsOffended);
-        public bool IsAllResolved => Chubiks.Count > 0 && Chubiks.All(c => c.IsResolved);
+        public int FoundCount => CountChubiks(countFound: true);
+        public int OffendedCount => CountChubiks(countFound: false);
+        public bool IsAllResolved => Chubiks.Count > 0 && FoundCount + OffendedCount == Chubiks.Count;
         public bool IsVictory => IsAllResolved && FoundCount > 0;
-        public CharacterRole? OffendedChubik => Chubiks.FirstOrDefault(c => c.IsOffended);
         public int DisplayedMood => ActiveChubik?.Mood ?? Player.Mood;
-
-        public bool IsTimeExpired =>
-            Difficulty.TimeLimitSeconds.HasValue && ElapsedSeconds >= Difficulty.TimeLimitSeconds.Value;
-
+        public bool IsTimeExpired => Difficulty.TimeLimitSeconds.HasValue && ElapsedSeconds >= Difficulty.TimeLimitSeconds.Value;
         public bool IsDefeat => (IsAllResolved && FoundCount == 0) || IsTimeExpired;
+        public CharacterRole? OffendedChubik => FindFirst(c => c.IsOffended);
 
         public GameEngine(string dialoguesDirectory, string recordsFilePath, string? sqliteDbPath = null)
         {
@@ -71,14 +69,13 @@ namespace Chubiki.Systems
             Player = new Player("Игрок", Difficulty.InitialMood);
         }
 
-        public List<GameRecord> LoadTopRecords(int limit = 5) => RecordRepository.LoadTopRecords(limit);
-
+        public List<GameRecord> LoadTopRecords(int limit = 100) => RecordRepository.LoadTopRecords(limit);
         public int GetRegisteredPlayerCount() => PlayerRegistry?.GetRegisteredPlayerCount() ?? 0;
 
+        /// <summary>Запускает новую игровую сессию, регистрирует ник в SQLite и сбрасывает 4 Чубиков.</summary>
         public void StartNewSession(string playerName, DifficultyLevel difficultyLevel)
         {
             Difficulty = DifficultySettings.FromLevel(difficultyLevel);
-
             string resolvedName = string.IsNullOrWhiteSpace(playerName) ? "Игрок" : playerName.Trim();
             int? userId = null;
 
@@ -88,39 +85,34 @@ namespace Chubiki.Systems
                 {
                     UserAccount account = PlayerRegistry.RegisterOrGetByNickname(resolvedName);
                     resolvedName = account.Nickname;
-                    userId = account.Id > 0 ? account.Id : (int?)null;
+                    userId = account.Id > 0 ? account.Id : null;
                 }
-                catch (Exception)
-                {
-                    // Fallback gracefully without blocking gameplay
-                }
+                catch { /* не блокируем игру, если БД временно недоступна */ }
             }
 
             Player = new Player(resolvedName, Difficulty.InitialMood, userId);
             Chubiks = CreateDefaultChubiks();
             ActiveChubik = null;
 
-            foreach (CharacterRole chubik in Chubiks)
+            foreach (var c in Chubiks)
             {
-                chubik.IsFound = false;
-                chubik.IsOffended = false;
-                chubik.Mood = chubik.Name.Equals("Dap", StringComparison.OrdinalIgnoreCase)
+                c.IsFound = false;
+                c.IsOffended = false;
+                // Дап — самый позитивный герой, стартует на +10 выше базового настроения
+                c.Mood = c.Name.Equals("Dap", StringComparison.OrdinalIgnoreCase)
                     ? Math.Min(MoodSystem.MaxMood, Difficulty.InitialMood + 10)
                     : Difficulty.InitialMood;
             }
 
-            Player.Mood = Chubiks.Count > 0
-                ? (int)Math.Round(Chubiks.Average(c => c.Mood))
-                : Difficulty.InitialMood;
-
-            _sessionTimer.Reset();
-            _sessionTimer.Start();
+            RecalculateAverageMood();
+            _sessionTimer.Restart();
             IsSessionActive = true;
 
             OnActiveChubikChanged?.Invoke(null);
             OnMoodChanged?.Invoke(DisplayedMood, GetDisplayedMoodLabel());
         }
 
+        /// <summary>Переключает активного Чубика (его настроение показывается в HUD).</summary>
         public void SetActiveChubik(CharacterRole? chubik)
         {
             ActiveChubik = chubik;
@@ -135,37 +127,23 @@ namespace Chubiki.Systems
             IsSessionActive = false;
         }
 
-        public void PauseTimer()
-        {
-            if (IsSessionActive && _sessionTimer.IsRunning)
-            {
-                _sessionTimer.Stop();
-            }
-        }
-
-        public void ResumeTimer()
-        {
-            if (IsSessionActive && !_sessionTimer.IsRunning)
-            {
-                _sessionTimer.Start();
-            }
-        }
+        public void PauseTimer() { if (IsSessionActive && _sessionTimer.IsRunning) _sessionTimer.Stop(); }
+        public void ResumeTimer() { if (IsSessionActive && !_sessionTimer.IsRunning) _sessionTimer.Start(); }
 
         public CharacterRole? GetChubikByName(string name) =>
-            Chubiks.FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            FindFirst(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
+        /// <summary>Меняет настроение выбранного (или активного) Чубика и проверяет обиду/поражение.</summary>
         public int ApplyMoodChange(int rawDelta, CharacterRole? target = null)
         {
-            int appliedDelta = 0;
             CharacterRole? chubik = target ?? ActiveChubik;
+            int appliedDelta;
 
             if (chubik is not null)
             {
                 appliedDelta = MoodSystem.ApplyDeltaToCharacter(chubik, rawDelta, Difficulty);
                 if (appliedDelta != 0)
-                {
                     OnCharacterMoodChanged?.Invoke(chubik, chubik.Mood, MoodSystem.GetMoodLabel(chubik.Mood));
-                }
 
                 if (!chubik.IsOffended && !chubik.IsFound && chubik.Mood <= MoodSystem.MinMood)
                 {
@@ -178,18 +156,9 @@ namespace Chubiki.Systems
                 appliedDelta = MoodSystem.ApplyDelta(Player, rawDelta, Difficulty);
             }
 
-            if (Chubiks.Count > 0)
-            {
-                Player.Mood = (int)Math.Round(Chubiks.Average(c => c.Mood));
-            }
-
+            RecalculateAverageMood();
             OnMoodChanged?.Invoke(DisplayedMood, GetDisplayedMoodLabel());
-
-            if (IsDefeat)
-            {
-                OnDefeat?.Invoke(GetDefeatReason() ?? "Поражение.");
-            }
-
+            if (IsDefeat) OnDefeat?.Invoke(GetDefeatReason() ?? "Поражение.");
             return appliedDelta;
         }
 
@@ -197,173 +166,127 @@ namespace Chubiki.Systems
         public string GetDisplayedMoodLabel() => MoodSystem.GetMoodLabel(DisplayedMood);
         public bool ShouldShowHint() => MoodSystem.ShouldShowHint(DisplayedMood, Difficulty);
 
-        public string? GetDefeatReason()
+        public string? GetDefeatReason() =>
+            IsAllResolved && FoundCount == 0
+                ? "Ты обидел всех Чубиков, они больше не вернутся."
+                : IsTimeExpired
+                    ? $"Время вышло (лимит {Difficulty.TimeLimitSeconds} сек. на сложности {Difficulty.DisplayName})!"
+                    : null;
+
+        /// <summary>Формирует заголовок и описание для одной из 5 концовок (4/4, 3/4, 2/4, 1/4, 0/4).</summary>
+        public (string Title, string Description) GetEndingSummary() => FoundCount switch
         {
-            if (IsAllResolved && FoundCount == 0)
-            {
-                return "Ты обидел всех Чубиков, они больше не вернутся.";
-            }
+            >= 4 => ("ВСЕ ЧУБИКИ СОБРАНЫ!", "Все 4 Чубика снова вместе на экране регистрации!"),
+            3 => ("Неполный состав", "Теперь твой сайт на один чубик меньше, история переписана. Попробуй снова..."),
+            2 => ("Значительная потеря", "Значительная потеря, ты уверен, что чувствуешь себя спокойно зная об этом?"),
+            1 => ("Любимчик!", $"Любимчик! Теперь у тебя один единственный и главный маскот - {ToRussianName(FindFirst(c => c.IsFound)?.Name ?? "Чубик")}"),
+            _ => ("ПРОИГРЫШ", "Ты обидел всех Чубиков, они больше не вернутся.")
+        };
 
-            return IsTimeExpired
-                ? $"Время вышло (лимит {Difficulty.TimeLimitSeconds} сек. на сложности {Difficulty.DisplayName})!"
-                : null;
-        }
-
-        public (string Title, string Description) GetEndingSummary()
-        {
-            int found = FoundCount;
-            if (found >= 4)
-            {
-                return ("ВСЕ ЧУБИКИ СОБРАНЫ!", "Все 4 Чубика снова вместе на экране регистрации!");
-            }
-
-            if (found == 3)
-            {
-                return ("Неполный состав", "Теперь твой сайт на один чубик меньше, история переписана. Попробуй снова...");
-            }
-
-            if (found == 2)
-            {
-                return ("Значительная потеря", "Значительная потеря, ты уверен, что чувствуешь себя спокойно зная об этом?");
-            }
-
-            if (found == 1)
-            {
-                CharacterRole favorite = Chubiks.First(c => c.IsFound);
-                string ruName = favorite.Name.ToLowerInvariant() switch
-                {
-                    "plob" => "Плоб",
-                    "blim" => "Блим",
-                    "nano" => "Нано",
-                    "dap" => "Дап",
-                    _ => favorite.Name
-                };
-                return ("Любимчик!", $"Любимчик! Теперь у тебя один единственный и главный маскот - {ruName}");
-            }
-
-            return ("ПРОИГРЫШ", "Ты обидел всех Чубиков, они больше не вернутся.");
-        }
-
-        /// <summary>
-        /// Resolves a dialogue choice applying difficulty psychology rules:
-        /// - Easy: 50/50 a negative choice is forgiven without penalty or challenge.
-        /// - Medium: negative choices always produce negative results.
-        /// - Hard: positive choices have a 50% chance to backfire into an extended persuasion node.
-        /// </summary>
+        /// <summary>Обрабатывает ответ игрока с учётом психологии сложности (пощада на Easy, сомнение на Hard).</summary>
         public (DialogueNode? NextNode, DialogueChoice Choice, int ActualMoodDelta, bool TriggerChallenge, string? PsychologyNote) ResolveDialogueChoice(int choiceIndex)
         {
-            DialogueNode? current = DialogueManager.CurrentNode;
-            if (current is null)
-            {
-                throw new ChubikiGameException("Нельзя выбрать реплику: активный узел диалога отсутствует.");
-            }
+            DialogueNode? current = DialogueManager.CurrentNode
+                ?? throw new ChubikiGameException("Нельзя выбрать реплику: активный узел диалога отсутствует.");
 
             if (choiceIndex < 0 || choiceIndex >= current.Choices.Count)
-            {
                 throw new ChubikiGameException($"Некорректный индекс выбора ({choiceIndex}) в узле «{current.Id}».");
-            }
 
             DialogueChoice choice = current.Choices[choiceIndex];
             bool isNegative = choice.IsNegative || choice.MoodDelta < 0;
 
-            if (Difficulty.NegativeChoiceGraceChance > 0 &&
-                isNegative &&
-                choice.CanBeForgivenOnEasy &&
+            // Easy: 50% шанс мягкого исхода на первую грубость
+            if (Difficulty.NegativeChoiceGraceChance > 0 && isNegative && choice.CanBeForgivenOnEasy &&
                 _rng.NextDouble() < Difficulty.NegativeChoiceGraceChance)
             {
-                DialogueNode? next = DialogueManager.AdvanceToNode(choice.GracefulNextNodeId ?? choice.NextNodeId);
-                return (next, choice, 0, false, "Чубик смягчился и согласился без споров!");
+                return (DialogueManager.AdvanceToNode(choice.GracefulNextNodeId ?? choice.NextNodeId),
+                    choice, 0, false, "Чубик смягчился и согласился без споров!");
             }
 
-            if (Difficulty.PositiveChoiceBackfireChance > 0 &&
-                !isNegative &&
+            // Hard: 50% шанс, что даже добрый ответ вызовет сомнение и потребует уговоров
+            if (Difficulty.PositiveChoiceBackfireChance > 0 && !isNegative &&
                 !string.IsNullOrWhiteSpace(choice.PersuadeNextNodeId) &&
                 _rng.NextDouble() < Difficulty.PositiveChoiceBackfireChance)
             {
                 int backfireDelta = ApplyMoodChange(choice.PersuadeMoodDelta);
-                DialogueNode? next = DialogueManager.AdvanceToNode(choice.PersuadeNextNodeId);
-                return (next, choice, backfireDelta, false, "Чубик засомневался — настроение упало, придётся его уговаривать!");
+                return (DialogueManager.AdvanceToNode(choice.PersuadeNextNodeId),
+                    choice, backfireDelta, false, "Чубик засомневался — настроение упало, придётся его уговаривать!");
             }
 
             int actualDelta = choice.MoodDelta != 0 ? ApplyMoodChange(choice.MoodDelta) : 0;
             bool triggerChallenge = !string.IsNullOrWhiteSpace(choice.TriggerChallengeId);
-            DialogueNode? standardNext = DialogueManager.AdvanceToNode(choice.NextNodeId);
-            return (standardNext, choice, actualDelta, triggerChallenge, null);
+            return (DialogueManager.AdvanceToNode(choice.NextNodeId), choice, actualDelta, triggerChallenge, null);
         }
 
-        public List<CharacterRole> GetRemainingChubiks() =>
-            Chubiks.Where(c => !c.IsResolved).ToList();
+        public List<CharacterRole> GetRemainingChubiks() => Chubiks.Where(c => !c.IsResolved).ToList();
 
+        /// <summary>Отмечает Чубика возвращённым на подиум и начисляет бонус к настроению.</summary>
         public void MarkCharacterFound(CharacterRole character)
         {
-            if (character is null)
-            {
-                throw new ChubikiGameException("Нельзя отметить найденным пустого персонажа.");
-            }
+            if (character is null) throw new ChubikiGameException("Нельзя отметить найденным пустого персонажа.");
+            if (character.IsFound || character.IsOffended) return;
 
-            if (!character.IsFound && !character.IsOffended)
-            {
-                character.IsFound = true;
-                Player.MarkChubikFound(character.Name);
-                ApplyMoodChange(character.BaseMoodBonus, character);
-                OnChubikFound?.Invoke(character);
-            }
+            character.IsFound = true;
+            Player.MarkChubikFound(character.Name);
+            ApplyMoodChange(character.BaseMoodBonus, character);
+            OnChubikFound?.Invoke(character);
         }
 
-        public GameRecord FinalizeVictoryRecord()
+        public GameRecord FinalizeVictoryRecord() => SaveSessionRecord(GetEndingSummary().Title, raiseVictory: true);
+        public GameRecord FinalizeDefeatRecord() => SaveSessionRecord("Проигрыш", raiseVictory: false);
+
+        // --- Вспомогательные методы (без LINQ в горячих путях Update) ---
+
+        private GameRecord SaveSessionRecord(string endingTitle, bool raiseVictory)
         {
             StopSession();
             var record = new GameRecord(
-                Player.Name,
-                Player.ElapsedSeconds,
-                Player.Mood,
-                Difficulty.Level,
-                DateTime.Now,
-                Player.UserId);
+                Player.Name, Player.ElapsedSeconds, Player.Mood, Difficulty.Level,
+                DateTime.Now, Player.UserId, FoundCount, endingTitle);
 
             RecordRepository.SaveRecord(record);
-            OnVictory?.Invoke(record);
+            if (raiseVictory) OnVictory?.Invoke(record);
             return record;
         }
 
+        private int CountChubiks(bool countFound)
+        {
+            int count = 0;
+            for (int i = 0; i < Chubiks.Count; i++)
+                if (countFound ? Chubiks[i].IsFound : Chubiks[i].IsOffended) count++;
+            return count;
+        }
+
+        private CharacterRole? FindFirst(Func<CharacterRole, bool> predicate)
+        {
+            for (int i = 0; i < Chubiks.Count; i++)
+                if (predicate(Chubiks[i])) return Chubiks[i];
+            return null;
+        }
+
+        private void RecalculateAverageMood()
+        {
+            if (Chubiks.Count == 0) return;
+            int sum = 0;
+            for (int i = 0; i < Chubiks.Count; i++) sum += Chubiks[i].Mood;
+            Player.Mood = (int)Math.Round(sum / (double)Chubiks.Count);
+        }
+
+        private static string ToRussianName(string id) => id.ToLowerInvariant() switch
+        {
+            "plob" => "Плоб",
+            "blim" => "Блим",
+            "nano" => "Нано",
+            "dap" => "Дап",
+            _ => id
+        };
+
         private static List<CharacterRole> CreateDefaultChubiks() => new()
         {
-            new SeriousCharacter(
-                name: "Plob",
-                color: "Blue",
-                location: "Левая сторона карты (синий след)",
-                baseMoodBonus: 12,
-                dialogueFile: "01_plob.json",
-                challengeId: "PlobWall",
-                patienceThreshold: 4),
-
-            new SeriousCharacter(
-                name: "Blim",
-                color: "Pink",
-                location: "Зона «хмуря» (розовая буря)",
-                baseMoodBonus: 14,
-                dialogueFile: "02_blim.json",
-                challengeId: "BlimGaze",
-                patienceThreshold: 3),
-
-            new ComicCharacter(
-                name: "Nano",
-                color: "Yellow",
-                location: "Центр сверху (белая равнина)",
-                baseMoodBonus: 10,
-                dialogueFile: "03_nano.json",
-                challengeId: "NanoEscort",
-                energyLevel: 95),
-
-            new ComicCharacter(
-                name: "Dap",
-                color: "Orange",
-                location: "Цветочная поляна рядом с Блимом",
-                baseMoodBonus: 15,
-                dialogueFile: "04_dap.json",
-                challengeId: "DapHills",
-                energyLevel: 90)
+            new SeriousCharacter("Plob", "Blue", "Левая сторона карты (синий след)", 12, "01_plob.json", "PlobWall", 4),
+            new SeriousCharacter("Blim", "Pink", "Зона «хмуря» (розовая буря)", 14, "02_blim.json", "BlimGaze", 3),
+            new ComicCharacter("Nano", "Yellow", "Центр сверху (белая равнина)", 10, "03_nano.json", "NanoEscort", 95),
+            new ComicCharacter("Dap", "Orange", "Цветочная поляна рядом с Блимом", 15, "04_dap.json", "DapHills", 90)
         };
     }
 }
-

@@ -1,12 +1,13 @@
 #if UNITY_5_3_OR_NEWER
+#nullable enable
 using UnityEngine;
 
 namespace Chubiki.UnityBridge
 {
     /// <summary>
-    /// Top-left unified single-square minimap showing the player's real-time position
-    /// and 4 color-coded NPC markers (Blue=Plob, Yellow=Nano, Orange=Dap, Pink=Blim)
-    /// synchronized with their live world coordinates. Zero allocations in Update().
+    /// Единая квадратная мини-карта в левом верхнем углу: переводит мировые координаты игрока, подиума,
+    /// 4 Чубиков и бабочки в точки внутри UI-квадрата. Обновляет позицию маркера только при сдвиге &gt; 0.25 px,
+    /// чтобы не провоцировать лишнюю перерисовку Canvas при покое.
     /// </summary>
     public class MinimapController2D : MonoBehaviour
     {
@@ -38,50 +39,30 @@ namespace Chubiki.UnityBridge
 
         private void LateUpdate()
         {
-            if (mapArea == null)
-            {
-                return;
-            }
+            if (mapArea == null) return;
+            Vector2 usable = mapArea.rect.size - new Vector2(innerPadding * 2f, innerPadding * 2f);
+            if (usable.x <= 1f || usable.y <= 1f) return;
 
-            Vector2 usableSize = mapArea.rect.size - new Vector2(innerPadding * 2f, innerPadding * 2f);
-            if (usableSize.x <= 1f || usableSize.y <= 1f)
-            {
-                return;
-            }
-
-            SyncMarker(podiumWorld, podiumDot, usableSize);
-            SyncMarker(playerTransform, playerDot, usableSize);
-            SyncMarker(plobWorld, plobDot, usableSize);
-            SyncMarker(nanoWorld, nanoDot, usableSize);
-            SyncMarker(dapWorld, dapDot, usableSize);
-            SyncMarker(blimWorld, blimDot, usableSize);
-            SyncMarker(butterflyWorld, butterflyDot, usableSize);
+            SyncMarker(podiumWorld, podiumDot, usable);
+            SyncMarker(playerTransform, playerDot, usable);
+            SyncMarker(plobWorld, plobDot, usable);
+            SyncMarker(nanoWorld, nanoDot, usable);
+            SyncMarker(dapWorld, dapDot, usable);
+            SyncMarker(blimWorld, blimDot, usable);
+            SyncMarker(butterflyWorld, butterflyDot, usable);
         }
 
-        private void SyncMarker(Transform? worldTarget, RectTransform? marker, Vector2 usableSize)
+        private void SyncMarker(Transform? worldTarget, RectTransform? marker, Vector2 usable)
         {
-            if (worldTarget == null || marker == null)
-            {
-                return;
-            }
-
+            if (worldTarget == null || marker == null) return;
             bool isActive = worldTarget.gameObject.activeInHierarchy;
-            if (marker.gameObject.activeSelf != isActive)
-            {
-                marker.gameObject.SetActive(isActive);
-            }
+            if (marker.gameObject.activeSelf != isActive) marker.gameObject.SetActive(isActive);
+            if (!isActive) return;
 
-            if (!isActive)
-            {
-                return;
-            }
-
-            float nx = Mathf.InverseLerp(worldMin.x, worldMax.x, worldTarget.position.x);
-            float ny = Mathf.InverseLerp(worldMin.y, worldMax.y, worldTarget.position.y);
-
-            marker.anchoredPosition = new Vector2(
-                (nx - 0.5f) * usableSize.x,
-                (ny - 0.5f) * usableSize.y);
+            Vector2 pos = new(
+                (Mathf.InverseLerp(worldMin.x, worldMax.x, worldTarget.position.x) - 0.5f) * usable.x,
+                (Mathf.InverseLerp(worldMin.y, worldMax.y, worldTarget.position.y) - 0.5f) * usable.y);
+            if ((marker.anchoredPosition - pos).sqrMagnitude > 0.0625f) marker.anchoredPosition = pos;
         }
     }
 }
