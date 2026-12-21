@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Fungus;
 using Chubiki.Exceptions;
@@ -31,6 +32,7 @@ namespace Chubiki.UnityBridge
         [SerializeField] private Transform? playerTransform;
         [SerializeField] private ChubikNPC2D[]? allNpcs;
         [SerializeField] private Transform? registrationPodiumTransform;
+        [SerializeField] private Transform? dapFlowerMeadow;
         [SerializeField] private Sprite? finaleArrowSprite;
 
         [Header("Big Bottom Dialogue Box UI")]
@@ -58,7 +60,7 @@ namespace Chubiki.UnityBridge
         private ChubikNPC2D? _activeNpc;
         private bool _isQuickLineMode, _waitingForLinearAdvance, _challengeMovementLocked, _isPlayingFinaleOutro, _inFinaleRange;
         private GameObject? _finaleBeaconGo;
-        private int _dialogueClosedFrame = -1, _dialogueOpenedFrame = -1;
+        private int _dialogueClosedFrame = -1, _dialogueOpenedFrame = -1, _selectedChoiceIndex, _activeChoiceCount;
         private Vector3 _playerSpawnPosition = new Vector3(4.5f, -13.5f, 0f);
         private GameRecord? _pendingVictoryRecord;
 
@@ -105,6 +107,11 @@ namespace Chubiki.UnityBridge
                 GameObject? regObj = GameObject.Find("RegistrationSpots");
                 if (regObj != null) registrationPodiumTransform = regObj.transform;
             }
+            if (dapFlowerMeadow == null)
+            {
+                GameObject? meadowObj = GameObject.Find("DapFlowerMeadow");
+                if (meadowObj != null) dapFlowerMeadow = meadowObj.transform;
+            }
             if (dialogueSpeakerBadge == null && dialogueBoxPanel != null)
             {
                 Transform? badgeTr = dialogueBoxPanel.transform.Find("SpeakerBadge");
@@ -150,13 +157,41 @@ namespace Chubiki.UnityBridge
             UpdateTypewriter();
 
             // Защита _dialogueOpenedFrame не даёт тому же нажатию [E] закрыть диалог в кадр открытия
-            if (IsDialogueOpen && Time.frameCount > _dialogueOpenedFrame && (_isQuickLineMode || _waitingForLinearAdvance) &&
-                (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.E)))
+            if (IsDialogueOpen && Time.frameCount > _dialogueOpenedFrame)
             {
-                if (_isTyping) FinishTyping();
-                else if (_isQuickLineMode) CloseQuickLine();
-                else AdvanceLinearNode();
-                return;
+                if (_isQuickLineMode || _waitingForLinearAdvance)
+                {
+                    if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.E))
+                    {
+                        if (_isTyping) FinishTyping();
+                        else if (_isQuickLineMode) CloseQuickLine();
+                        else AdvanceLinearNode();
+                        return;
+                    }
+                }
+                else if (_activeChoiceCount > 0)
+                {
+                    if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W))
+                    {
+                        _selectedChoiceIndex = (_selectedChoiceIndex - 1 + _activeChoiceCount) % _activeChoiceCount;
+                        HighlightSelectedChoice();
+                        if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayUiHover();
+                        return;
+                    }
+                    if (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S))
+                    {
+                        _selectedChoiceIndex = (_selectedChoiceIndex + 1) % _activeChoiceCount;
+                        HighlightSelectedChoice();
+                        if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayUiHover();
+                        return;
+                    }
+                    if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+                    {
+                        if (_isTyping) FinishTyping();
+                        else SelectChoice(_selectedChoiceIndex);
+                        return;
+                    }
+                }
             }
 
             if (Engine is null || !Engine.IsSessionActive) return;
@@ -426,7 +461,14 @@ namespace Chubiki.UnityBridge
             if (Engine is null || !IsDialogueOpen || _isQuickLineMode) return;
             FinishTyping();
             CharacterRole? currentRole = _activeCharacter;
-            var (nextNode, choice, _, triggerChallenge, psychologyNote) = Engine.ResolveDialogueChoice(choiceIndex);
+            var (nextNode, choice, actualMoodDelta, triggerChallenge, psychologyNote) = Engine.ResolveDialogueChoice(choiceIndex);
+
+            // Положительный выбор переключает Чубика на обычный радостный спрайт, отрицательный — на грустный (sad)
+            if (_activeNpc != null)
+            {
+                if (actualMoodDelta > 0) _activeNpc.ReactToMoodChoice(true);
+                else if (actualMoodDelta < 0) _activeNpc.ReactToMoodChoice(false);
+            }
 
             if (!string.IsNullOrWhiteSpace(psychologyNote)) ShowQuestStatus(psychologyNote);
             if (Engine.IsDefeat) { TriggerDefeatScreen(); return; }
@@ -472,6 +514,7 @@ namespace Chubiki.UnityBridge
         private void OnSpatialChallengeFinished(bool success, int moodDelta)
         {
             Engine?.ApplyMoodChange(moodDelta);
+            if (_activeNpc != null && (moodDelta != 0 || !success)) _activeNpc.ReactToMoodChoice(success && moodDelta >= 0);
             if (!success) CloseCurrentDialogue(activateQuest: false);
         }
 
@@ -495,13 +538,18 @@ namespace Chubiki.UnityBridge
             if (node.HasChoices)
             {
                 _waitingForLinearAdvance = false;
-                if (dialogueNextHintText != null) dialogueNextHintText.text = "Выбери ответ:";
+                _activeChoiceCount = Mathf.Min(node.Choices.Count, 2);
+                _selectedChoiceIndex = 0;
+                if (dialogueNextHintText != null) dialogueNextHintText.text = "↑/↓ выбор · Enter подтвердить";
                 SetupChoiceButton(choiceButton0, choiceButton0Text, node.Choices, 0);
                 SetupChoiceButton(choiceButton1, choiceButton1Text, node.Choices, 1);
+                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+                HighlightSelectedChoice();
             }
             else
             {
                 _waitingForLinearAdvance = true;
+                _activeChoiceCount = 0;
                 if (dialogueNextHintText != null) dialogueNextHintText.text = "[E / Пробел] Далее";
                 SetChoiceButtonsVisible(false, false);
             }
@@ -540,6 +588,8 @@ namespace Chubiki.UnityBridge
             _activeCharacter = null;
             _activeNpc = null;
             _waitingForLinearAdvance = false;
+            _activeChoiceCount = 0;
+            _selectedChoiceIndex = 0;
             _dialogueClosedFrame = Time.frameCount;
             IsDialogueOpen = false;
             SetDialogueBoxVisible(false);
@@ -641,6 +691,8 @@ namespace Chubiki.UnityBridge
             _activeNpc = null;
             _pendingVictoryRecord = null;
             _isQuickLineMode = _waitingForLinearAdvance = _challengeMovementLocked = false;
+            _activeChoiceCount = 0;
+            _selectedChoiceIndex = 0;
             IsReadyForFinale = _isPlayingFinaleOutro = _inFinaleRange = IsDialogueOpen = false;
             HideFinaleBeacon();
         }
@@ -657,6 +709,8 @@ namespace Chubiki.UnityBridge
                 for (int i = 0; i < allNpcs.Length; i++)
                     if (allNpcs[i] != null) allNpcs[i].ResetNpcState();
 
+            RandomizeChubikPositions();
+
             if (playerTransform != null)
             {
                 playerTransform.position = _playerSpawnPosition;
@@ -664,6 +718,80 @@ namespace Chubiki.UnityBridge
                 if (rb != null) rb.linearVelocity = Vector2.zero;
             }
             if (cameraFollow != null) cameraFollow.SnapToTarget();
+        }
+
+        /// <summary>Случайно распределяет Чубиков по карте для новой игры; полянка цветов Дапа переезжает вместе с ним.</summary>
+        private void RandomizeChubikPositions()
+        {
+            if (allNpcs == null || allNpcs.Length == 0) return;
+
+            var placed = new List<Vector2>(allNpcs.Length);
+            Vector2[] fallbackQuadrants = { new(-13f, -13f), new(13f, 13f), new(-13f, 13f), new(13f, -13f) };
+            // Перемешиваем резервные квадранты (Фишер — Йетс)
+            for (int i = fallbackQuadrants.Length - 1; i > 0; i--)
+            {
+                int j = UnityEngine.Random.Range(0, i + 1);
+                (fallbackQuadrants[i], fallbackQuadrants[j]) = (fallbackQuadrants[j], fallbackQuadrants[i]);
+            }
+
+            Vector2? podiumPos = registrationPodiumTransform != null ? (Vector2)registrationPodiumTransform.position : null;
+            Vector2? spawnPos = playerTransform != null ? (Vector2)_playerSpawnPosition : null;
+
+            for (int i = 0; i < allNpcs.Length; i++)
+            {
+                ChubikNPC2D? npc = allNpcs[i];
+                if (npc == null) continue;
+
+                Vector2 chosen = fallbackQuadrants[i % fallbackQuadrants.Length];
+                for (int attempt = 0; attempt < 40; attempt++)
+                {
+                    Vector2 candidate = new(UnityEngine.Random.Range(-17f, 17f), UnityEngine.Random.Range(-17f, 17f));
+                    if (podiumPos.HasValue && Vector2.Distance(candidate, podiumPos.Value) < 7.5f) continue;
+                    if (spawnPos.HasValue && Vector2.Distance(candidate, spawnPos.Value) < 7.5f) continue;
+
+                    bool tooClose = false;
+                    for (int p = 0; p < placed.Count; p++)
+                    {
+                        if (Vector2.Distance(candidate, placed[p]) < 9.0f) { tooClose = true; break; }
+                    }
+                    if (!tooClose) { chosen = candidate; break; }
+                }
+
+                Vector3 prevPos = npc.transform.position;
+                npc.SetSpawnPosition(new Vector3(chosen.x, chosen.y, prevPos.z));
+                placed.Add(chosen);
+
+                if (npc.ChubikId.Equals("Dap", StringComparison.OrdinalIgnoreCase) && dapFlowerMeadow != null)
+                    dapFlowerMeadow.position += npc.transform.position - prevPos;
+            }
+
+            // Случайный спавн бабочки: 50% шанс сесть на один из цветков на полянке Дапа
+            if (butterflyItem != null)
+            {
+                if (dapFlowerMeadow != null && dapFlowerMeadow.childCount > 0 && UnityEngine.Random.value < 0.5f)
+                {
+                    Transform flower = dapFlowerMeadow.GetChild(UnityEngine.Random.Range(0, dapFlowerMeadow.childCount));
+                    butterflyItem.SetSpawnPosition(flower.position + new Vector3(0f, 0.25f, 0f));
+                }
+                else
+                {
+                    Vector2 chosen = new(9f, -14f);
+                    for (int attempt = 0; attempt < 30; attempt++)
+                    {
+                        Vector2 candidate = new(UnityEngine.Random.Range(-17f, 17f), UnityEngine.Random.Range(-17f, 17f));
+                        if (podiumPos.HasValue && Vector2.Distance(candidate, podiumPos.Value) < 5.5f) continue;
+                        if (spawnPos.HasValue && Vector2.Distance(candidate, spawnPos.Value) < 5.5f) continue;
+
+                        bool tooClose = false;
+                        for (int p = 0; p < placed.Count; p++)
+                        {
+                            if (Vector2.Distance(candidate, placed[p]) < 3.5f) { tooClose = true; break; }
+                        }
+                        if (!tooClose) { chosen = candidate; break; }
+                    }
+                    butterflyItem.SetSpawnPosition(new Vector3(chosen.x, chosen.y, butterflyItem.transform.position.z));
+                }
+            }
         }
 
         private void SetHudVisible(bool visible)
@@ -689,7 +817,36 @@ namespace Chubiki.UnityBridge
             if (btn == null) return;
             bool hasChoice = index < choices.Count;
             btn.gameObject.SetActive(hasChoice);
-            if (hasChoice && label != null) label.text = choices[index].Text;
+            if (!hasChoice || label == null) return;
+
+            label.text = choices[index].Text;
+            var rt = btn.GetComponent<RectTransform>();
+            if (rt == null) return;
+
+            var parentRt = rt.parent as RectTransform;
+            float maxW = parentRt != null && parentRt.rect.width > 200f ? parentRt.rect.width - 96f : 1500f;
+            float prefW = label.GetPreferredValues(label.text, maxW - 56f, rt.sizeDelta.y).x;
+            rt.sizeDelta = new Vector2(Mathf.Clamp(prefW + 64f, 260f, maxW), rt.sizeDelta.y);
+        }
+
+        private void HighlightSelectedChoice()
+        {
+            ApplyChoiceHighlight(choiceButton0, _selectedChoiceIndex == 0);
+            ApplyChoiceHighlight(choiceButton1, _selectedChoiceIndex == 1);
+        }
+
+        private static void ApplyChoiceHighlight(Button? btn, bool selected)
+        {
+            if (btn == null) return;
+            var img = btn.GetComponent<Image>();
+            if (img != null) img.color = selected ? Color.white : new Color(0.84f, 0.84f, 0.84f, 0.90f);
+
+            Transform? borderTr = btn.transform.Find("BorderFrame");
+            if (borderTr != null)
+            {
+                var borderImg = borderTr.GetComponent<Image>();
+                if (borderImg != null) borderImg.color = selected ? Color.white : new Color(1f, 1f, 1f, 0.45f);
+            }
         }
 
         private static string FormatSpeaker(string speaker) => speaker.ToLowerInvariant() switch
@@ -708,7 +865,7 @@ namespace Chubiki.UnityBridge
         {
             "plob" or "плоб" => (new Color(0.36f, 0.24f, 0.96f, 1f), Color.white),
             "blim" or "блим" => (new Color(0.90f, 0.15f, 0.42f, 1f), Color.white),
-            "nano" or "нано" => (new Color(1.00f, 0.81f, 0.15f, 1f), new Color(0.20f, 0.17f, 0.23f, 1f)),
+            "nano" or "нано" => (new Color(0.88f, 0.64f, 0.00f, 1f), Color.white),
             "dap" or "дап" => (new Color(0.91f, 0.32f, 0.04f, 1f), Color.white),
             "player" or "ты" => (new Color(0.90f, 0.15f, 0.42f, 1f), Color.white),
             _ => (new Color(0.12f, 0.10f, 0.14f, 1f), Color.white)

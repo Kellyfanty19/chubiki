@@ -6,25 +6,73 @@
       "id": "blim_start",
       "speaker": "Blim",
       "text": "Все не обратили на меня внимания, когда я сказал обратить, и не заметили меня, поэтому я расстроился и ушёл.",
-      "hint": "Блиму важно внимание — следи за тем, куда он смотрит.",
+      "hint": "Блиму важно внимание - не перебивай и прислушайся.",
       "moodDelta": 0,
       "choices": [
         {
           "text": "Они не специально, вернись пожалуйста на место",
-          "nextNodeId": "blim_offended",
-          "gracefulNextNodeId": "blim_gaze",
+          "nextNodeId": "blim_feelings",
+          "gracefulNextNodeId": "blim_trust",
           "isNegative": true,
           "moodDelta": -20,
-          "triggerChallengeId": "BlimGaze"
+          "triggerChallengeId": null
         },
         {
           "text": "Хорошо, но как тебя тогда вернуть?",
-          "nextNodeId": "blim_gaze",
+          "nextNodeId": "blim_feelings",
           "persuadeNextNodeId": "blim_persuade",
           "persuadeMoodDelta": -12,
           "isNegative": false,
-          "moodDelta": 5,
+          "moodDelta": 6,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "blim_feelings",
+      "speaker": "Blim",
+      "text": "Все всегда смотрят на яркого Нано или весёлого Дапа. А когда я что-то показываю - будто меня и нет.",
+      "hint": "Покажи Блиму, что тебе действительно важно, куда он смотрит.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Я вижу тебя и хочу посмотреть, что ты покажешь.",
+          "nextNodeId": "blim_trust",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Ты просто слишком остро всё воспринимаешь.",
+          "nextNodeId": "blim_offended",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -22,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "blim_trust",
+      "speaker": "Blim",
+      "text": "Ладно... может, я и правда закрылся. Если ты правда смотришь - попробуй успеть за моими стрелками!",
+      "hint": "Сейчас начнётся ритм-игра Блима со случайным темпом.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Я готов! Показывай, я не отведу взгляд.",
+          "nextNodeId": "blim_gaze",
+          "isNegative": false,
+          "moodDelta": 8,
           "triggerChallengeId": "BlimGaze"
+        },
+        {
+          "text": "Опять проверки... давай уже побыстрее.",
+          "nextNodeId": "blim_offended",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -25,
+          "triggerChallengeId": null
         }
       ]
     },
@@ -37,15 +85,14 @@
       "choices": [
         {
           "text": "Я правда здесь и смотрю только на тебя. Покажи куда смотреть.",
-          "nextNodeId": "blim_gaze",
+          "nextNodeId": "blim_trust",
           "isNegative": false,
-          "moodDelta": 5,
+          "moodDelta": 8,
           "triggerChallengeId": null
         },
         {
           "text": "Ну хватит обижаться, идём.",
           "nextNodeId": "blim_offended",
-          "gracefulNextNodeId": "blim_gaze",
           "isNegative": true,
           "canBeForgivenOnEasy": false,
           "moodDelta": -30,
@@ -64,8 +111,8 @@
           "text": "Прости, я тебя слушаю. Покажи, куда смотреть.",
           "nextNodeId": "blim_gaze",
           "isNegative": false,
-          "moodDelta": 5,
-          "triggerChallengeId": null
+          "moodDelta": 6,
+          "triggerChallengeId": "BlimGaze"
         },
         {
           "text": "Да, некогда с тобой возиться, просто идём уже.",
@@ -73,15 +120,15 @@
           "isNegative": true,
           "canBeForgivenOnEasy": false,
           "moodDelta": -45,
-          "triggerChallengeId": null
+          "triggerChallengeId": "BlimGaze"
         }
       ]
     },
     {
       "id": "blim_gaze",
       "speaker": "Blim",
-      "text": "Я же тебе показываю! Смотри куда я смотрю — смотри туда!",
-      "hint": "Смотри туда же, куда показывает стрелка взгляда Блима.",
+      "text": "Я же тебе показываю! Смотри куда я смотрю - смотри туда!",
+      "hint": "Нажимай WASD / стрелки, когда ноты доходят до верхнего ряда!",
       "moodDelta": 0,
       "nextNodeId": null,
       "choices": []

@@ -480,25 +480,25 @@ namespace Chubiki.UnityEditorTools
                 objName: "Plob_NPC", chubikId: "Plob", displayName: "Плоб",
                 questTitle: "Найти бабочку для Плоба",
                 worldPos: new Vector3(-15f, -12f, 0f), regPos: new Vector3(-2.5f, 1.5f, 0f),
-                spritePath: "Assets/Art/Sprites/PlobMain.png", fallbackColor: new Color(0.2f, 0.45f, 0.95f));
+                spritePath: "Assets/Art/Sprites/sadplob.png", fallbackColor: new Color(0.2f, 0.45f, 0.95f));
 
             Transform nanoNpc = EnsureWorldNpc(npcRoot.transform, regRoot.transform, storyCtrl,
                 objName: "Nano_NPC", chubikId: "Nano", displayName: "Нано",
                 questTitle: "Проводить Нано к компании",
                 worldPos: new Vector3(0f, 15f, 0f), regPos: new Vector3(0.8f, 1.5f, 0f),
-                spritePath: "Assets/Art/Sprites/NanoMain.png", fallbackColor: new Color(0.98f, 0.85f, 0.15f));
+                spritePath: "Assets/Art/Sprites/sadnano.png", fallbackColor: new Color(0.98f, 0.85f, 0.15f));
 
             Transform dapNpc = EnsureWorldNpc(npcRoot.transform, regRoot.transform, storyCtrl,
                 objName: "Dap_NPC", chubikId: "Dap", displayName: "Дап",
                 questTitle: "Пройти холмы вместе с Дапом",
                 worldPos: new Vector3(15f, 0f, 0f), regPos: new Vector3(2.5f, 1.5f, 0f),
-                spritePath: "Assets/Art/Sprites/PanMain.png", fallbackColor: new Color(1f, 0.55f, 0.12f));
+                spritePath: "Assets/Art/Sprites/saddap.png", fallbackColor: new Color(1f, 0.55f, 0.12f));
 
             Transform blimNpc = EnsureWorldNpc(npcRoot.transform, regRoot.transform, storyCtrl,
                 objName: "Blim_NPC", chubikId: "Blim", displayName: "Блим",
                 questTitle: "Уделить внимание Блиму сквозь хмурю",
                 worldPos: new Vector3(12f, 12f, 0f), regPos: new Vector3(-0.8f, 1.5f, 0f),
-                spritePath: "Assets/Art/Sprites/BlimMain.png", fallbackColor: new Color(0.95f, 0.35f, 0.68f));
+                spritePath: "Assets/Art/Sprites/sadblim.png", fallbackColor: new Color(0.95f, 0.35f, 0.68f));
 
             // 7. Rebuild MinimapPanel as ONE single unified square with previous dialogue border + 4 colored NPC dots
             Transform? topLeft = canvasGo.transform.Find("TopLeftPanel");
@@ -1333,16 +1333,19 @@ namespace Chubiki.UnityEditorTools
             const int height = 32;
             var tex = new Texture2D(width, height, TextureFormat.RGBA32, mipChain: false);
 
-            Color low = new Color(0.88f, 0.28f, 0.45f, 1f);
-            Color mid = new Color(0.97f, 0.78f, 0.30f, 1f);
-            Color high = new Color(0.34f, 0.84f, 0.55f, 1f);
+            Color pink = new Color(0.925f, 0.365f, 0.545f, 1f);   // Блим (розовый)
+            Color blue = new Color(0.357f, 0.431f, 0.961f, 1f);   // Плоб (синий)
+            Color yellow = new Color(1.000f, 0.808f, 0.149f, 1f); // Нано (жёлтый)
+            Color orange = new Color(0.953f, 0.478f, 0.125f, 1f); // Дап (оранжевый)
 
             for (int x = 0; x < width; x++)
             {
                 float t = x / (float)(width - 1);
-                Color c = t < 0.5f
-                    ? Color.Lerp(low, mid, t * 2f)
-                    : Color.Lerp(mid, high, (t - 0.5f) * 2f);
+                Color c = t < 1f / 3f
+                    ? Color.Lerp(pink, blue, t * 3f)
+                    : t < 2f / 3f
+                        ? Color.Lerp(blue, yellow, (t - 1f / 3f) * 3f)
+                        : Color.Lerp(yellow, orange, (t - 2f / 3f) * 3f);
 
                 for (int y = 0; y < height; y++)
                 {
@@ -1360,6 +1363,68 @@ namespace Chubiki.UnityEditorTools
                 importer.textureType = TextureImporterType.Sprite;
                 importer.filterMode = FilterMode.Bilinear;
                 importer.wrapMode = TextureWrapMode.Clamp;
+                importer.SaveAndReimport();
+            }
+
+            return AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+        }
+
+        /// <summary>
+        /// Генерирует чёткий 512x512 RGBA 9-slice спрайт прямоугольника со сглаженными углами (SDF),
+        /// чтобы диалоговое окно не мылилось и не растягивалось в пиксели (вместо 96x96 1-bit ассета).
+        /// </summary>
+        private static Sprite? CreateCrispRoundedRectSprite(string assetPath, bool borderOnly)
+        {
+            const int size = 512;
+            const float radius = 26f;
+            const float borderThickness = 7f;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false);
+            var pixels = new Color32[size * size];
+
+            float half = size * 0.5f;
+            Vector2 innerHalf = new(half - radius - 2f, half - radius - 2f);
+
+            for (int y = 0; y < size; y++)
+            {
+                int row = y * size;
+                float py = Mathf.Abs(y + 0.5f - half) - innerHalf.y;
+                for (int x = 0; x < size; x++)
+                {
+                    float px = Mathf.Abs(x + 0.5f - half) - innerHalf.x;
+                    float dx = Mathf.Max(px, 0f);
+                    float dy = Mathf.Max(py, 0f);
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy) + Mathf.Min(Mathf.Max(px, py), 0f) - radius;
+
+                    float alpha = Mathf.Clamp01(0.5f - dist);
+                    if (borderOnly)
+                    {
+                        float innerAlpha = Mathf.Clamp01(0.5f - (dist + borderThickness));
+                        alpha = Mathf.Clamp01(alpha - innerAlpha);
+                    }
+
+                    byte a = (byte)Mathf.RoundToInt(alpha * 255f);
+                    pixels[row + x] = new Color32(255, 255, 255, a);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            Directory.CreateDirectory(Path.GetDirectoryName(assetPath) ?? "Assets/Art/UI");
+            File.WriteAllBytes(assetPath, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
+            if (AssetImporter.GetAtPath(assetPath) is TextureImporter importer)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.spritePixelsPerUnit = 100f;
+                importer.spriteBorder = new Vector4(64f, 64f, 64f, 64f);
+                importer.filterMode = FilterMode.Bilinear;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = false;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
                 importer.SaveAndReimport();
             }
 
@@ -1542,7 +1607,7 @@ namespace Chubiki.UnityEditorTools
             go.transform.localScale = new Vector3(0.35f, 0.35f, 1f);
 
             var sr = go.GetComponent<SpriteRenderer>();
-            Sprite? sp = AssetDatabase.LoadAssetAtPath<Sprite>(spritePath);
+            Sprite? sp = LoadFirstSpriteAtPath(spritePath);
             if (sp != null)
             {
                 sr.sprite = sp;
@@ -2227,7 +2292,7 @@ namespace Chubiki.UnityEditorTools
             SetNpcCompletedReaction(npcRoot, "Plob_NPC", "Спасибо");
             SetNpcCompletedReaction(npcRoot, "Blim_NPC", "Спасибо, что обратил на меня внимание");
             SetNpcCompletedReaction(npcRoot, "Nano_NPC", "Я первый");
-            SetNpcCompletedReaction(npcRoot, "Dap_NPC", "Вместе мы справимся!");
+            SetNpcCompletedReaction(npcRoot, "Dap_NPC", "Ура, я вернулся! Как же здорово снова быть со всеми!");
 
             EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
             EditorSceneManager.SaveOpenScenes();
@@ -2249,6 +2314,7 @@ namespace Chubiki.UnityEditorTools
 
                 ConfigureChubikAnimator(
                     npcRoot.transform.Find("Plob_NPC"),
+                    "Assets/Art/Sprites/sadplob.png",
                     "Assets/Art/Sprites/PlobMain.png",
                     "Assets/Art/Sprites/PlobMain1.png",
                     breatheSpeed: 2.1f,
@@ -2257,6 +2323,7 @@ namespace Chubiki.UnityEditorTools
                     maxBlink: 5.0f);
                 ConfigureChubikAnimator(
                     npcRoot.transform.Find("Blim_NPC"),
+                    "Assets/Art/Sprites/sadblim.png",
                     "Assets/Art/Sprites/BlimMain.png",
                     "Assets/Art/Sprites/BlimMain1.png",
                     breatheSpeed: 2.5f,
@@ -2265,6 +2332,7 @@ namespace Chubiki.UnityEditorTools
                     maxBlink: 4.0f);
                 ConfigureChubikAnimator(
                     npcRoot.transform.Find("Nano_NPC"),
+                    "Assets/Art/Sprites/sadnano.png",
                     "Assets/Art/Sprites/NanoMain.png",
                     "Assets/Art/Sprites/NanoMain1.png",
                     breatheSpeed: 3.4f,
@@ -2273,17 +2341,31 @@ namespace Chubiki.UnityEditorTools
                     maxBlink: 3.4f);
                 ConfigureChubikAnimator(
                     npcRoot.transform.Find("Dap_NPC"),
+                    "Assets/Art/Sprites/saddap.png",
                     "Assets/Art/Sprites/PanMain.png",
                     null,
                     breatheSpeed: 2.9f,
                     breatheAmount: 0.048f,
                     minBlink: 3.0f,
                     maxBlink: 5.0f);
+
+                // Компактные хитбоксы по реальному силуэту для удобного подхода со всех сторон
+                string[] npcNames = { "Plob_NPC", "Blim_NPC", "Nano_NPC", "Dap_NPC" };
+                for (int i = 0; i < npcNames.Length; i++)
+                {
+                    Transform? tr = npcRoot.transform.Find(npcNames[i]);
+                    if (tr != null) FitTightCharacterCollider(tr.gameObject, shrinkX: 0.76f, shrinkY: 0.68f, bottomBias: 0.08f);
+                }
+                SetNpcCompletedReaction(npcRoot, "Dap_NPC", "Ура, я вернулся! Как же здорово снова быть со всеми!");
             }
             else
             {
                 Debug.LogWarning("[ChubikiSetup] Не найден объект ChubiksWorld.");
             }
+
+            GameObject? playerForCol = GameObject.FindGameObjectWithTag("Player");
+            if (playerForCol == null) playerForCol = GameObject.Find("Player");
+            if (playerForCol != null) FitTightCharacterCollider(playerForCol, shrinkX: 0.72f, shrinkY: 0.62f, bottomBias: 0.12f);
 
             GameObject? canvasGo = GameObject.Find("Canvas");
             if (canvasGo == null)
@@ -2364,10 +2446,10 @@ namespace Chubiki.UnityEditorTools
             Color coralBorder = new Color(0.96f, 0.545f, 0.557f, 1.0f);   // #F58B8E
             Color narratorBadge = Color.white;                            // #FFFFFF
             Color narratorText = new Color(0.122f, 0.106f, 0.141f, 1.0f); // #1F1B24
-            Color choiceFill = new Color(0.839f, 0.329f, 0.408f, 1.0f);   // #D65468
-            Color choiceHover = new Color(0.769f, 0.259f, 0.341f, 1.0f);  // #C44257
-            Color choicePress = new Color(0.682f, 0.204f, 0.282f, 1.0f);  // #AE3448
-            Color choiceBorderWhite = new Color(1.00f, 1.00f, 1.00f, 0.82f);
+            Color choiceFill = new Color(0.76f, 0.27f, 0.37f, 0.72f);   // мягкий полупрозрачный розовый
+            Color choiceHover = new Color(0.72f, 0.23f, 0.33f, 0.88f);
+            Color choicePress = new Color(0.64f, 0.18f, 0.28f, 1.00f);
+            Color choiceBorderWhite = new Color(1.00f, 1.00f, 1.00f, 0.55f);
             Color darkText = new Color(0.129f, 0.114f, 0.149f, 1.0f);     // #211D26
             Color timerMuted = new Color(0.42f, 0.345f, 0.376f, 1.0f);    // #6B5860
             Color shadowColor = new Color(0.20f, 0.12f, 0.16f, 0.16f);
@@ -2375,8 +2457,10 @@ namespace Chubiki.UnityEditorTools
             Sprite? borderSprite = EnsureSlicedSprite(
                 "Assets/Art/UI/KenneyBorders/Double/Border/panel-border-015.png",
                 new Vector4(32f, 32f, 32f, 32f));
+            Sprite? dialogPanelSprite = CreateCrispRoundedRectSprite("Assets/Art/UI/ChubikiDialogFill.png", borderOnly: false);
+            Sprite? dialogBorderSprite = CreateCrispRoundedRectSprite("Assets/Art/UI/ChubikiDialogBorder.png", borderOnly: true);
 
-            // 5a. TopLeftPanel (larger legible fonts, aligned next to MinimapPanel)
+            // 5a. TopLeftPanel — текст «Чубики: 0/4» и «Подсказки» без окна/рамки, в розовом цвете с мягкой тенью
             Transform? topLeft = canvasGo.transform.Find("TopLeftPanel");
             if (topLeft != null)
             {
@@ -2388,15 +2472,40 @@ namespace Chubiki.UnityEditorTools
                     tlRt.anchorMax = new Vector2(0f, 1f);
                     tlRt.pivot = new Vector2(0f, 1f);
                     tlRt.anchoredPosition = new Vector2(205f, -20f);
-                    tlRt.sizeDelta = new Vector2(660f, 144f);
+                    tlRt.sizeDelta = new Vector2(560f, 134f);
                 }
+
+                // Убираем подложку и рамку окна у подсказок
+                Transform? oldBackdrop = topLeft.Find("HudBackdrop");
+                if (oldBackdrop != null) Undo.DestroyObjectImmediate(oldBackdrop.gameObject);
+                Transform? oldBorder = topLeft.Find("BorderFrame");
+                if (oldBorder != null) Undo.DestroyObjectImmediate(oldBorder.gameObject);
+
+                var tlImg = topLeft.GetComponent<Image>();
+                if (tlImg != null)
+                {
+                    Undo.RecordObject(tlImg, "Clear TopLeftPanel Background");
+                    tlImg.enabled = false;
+                    tlImg.color = Color.clear;
+                    tlImg.raycastTarget = false;
+                }
+
+                var tlShadow = topLeft.GetComponent<Shadow>();
+                if (tlShadow != null)
+                {
+                    Undo.RecordObject(tlShadow, "Disable TopLeftPanel Shadow");
+                    tlShadow.enabled = false;
+                }
+
+                Color hudSoftPink = new Color(0.925f, 0.365f, 0.510f, 1.0f);   // #EC5D82
+                Color hudTextGlow = new Color(1.00f, 1.00f, 1.00f, 0.85f);
 
                 ConfigureTopCornerLabel(
                     topLeft.Find("ProgressText"),
                     new Vector2(0f, 1f),
                     new Vector2(0f, 1f),
-                    new Vector2(18f, -12f),
-                    new Vector2(624f, 40f),
+                    new Vector2(8f, -6f),
+                    new Vector2(544f, 40f),
                     30f,
                     TextAlignmentOptions.MidlineLeft);
 
@@ -2405,14 +2514,18 @@ namespace Chubiki.UnityEditorTools
                 {
                     var pTmp = progressTr.GetComponent<TMP_Text>();
                     if (pTmp != null) pTmp.fontStyle = FontStyles.Bold;
+                    Shadow pShadow = progressTr.GetComponent<Shadow>() ?? Undo.AddComponent<Shadow>(progressTr.gameObject);
+                    pShadow.effectColor = hudTextGlow;
+                    pShadow.effectDistance = new Vector2(1.5f, -1.5f);
+                    pShadow.useGraphicAlpha = true;
                 }
 
                 ConfigureTopCornerLabel(
                     topLeft.Find("HintText"),
                     new Vector2(0f, 1f),
                     new Vector2(0f, 1f),
-                    new Vector2(18f, -54f),
-                    new Vector2(624f, 78f),
+                    new Vector2(8f, -48f),
+                    new Vector2(544f, 82f),
                     24f,
                     TextAlignmentOptions.TopLeft);
 
@@ -2426,15 +2539,14 @@ namespace Chubiki.UnityEditorTools
                         hTmp.fontSizeMin = 19f;
                         hTmp.fontSizeMax = 24f;
                     }
+                    Shadow hShadow = hintLblTr.GetComponent<Shadow>() ?? Undo.AddComponent<Shadow>(hintLblTr.gameObject);
+                    hShadow.effectColor = hudTextGlow;
+                    hShadow.effectDistance = new Vector2(1.5f, -1.5f);
+                    hShadow.useGraphicAlpha = true;
                 }
 
-                SetTmpColor(topLeft.Find("ProgressText"), darkText);
-                SetTmpColor(topLeft.Find("HintText"), darkText);
-
-                if (borderSprite != null)
-                {
-                    EnsureHudBackdrop(topLeft, hudCreamFill, coralBorder, borderSprite, shadowColor);
-                }
+                SetTmpColor(topLeft.Find("ProgressText"), hudSoftPink);
+                SetTmpColor(topLeft.Find("HintText"), hudSoftPink);
             }
 
             // 5b. TopRightPanel (symmetric height 144px, larger fonts)
@@ -2464,6 +2576,22 @@ namespace Chubiki.UnityEditorTools
                         sliderRt.pivot = new Vector2(1f, 1f);
                         sliderRt.anchoredPosition = new Vector2(-18f, -16f);
                         sliderRt.sizeDelta = new Vector2(354f, 26f);
+                    }
+
+                    // Обновляем градиент шкалы настроения по цветам 4 Чубиков: розовый → синий → жёлтый → оранжевый
+                    Directory.CreateDirectory("Assets/Art/UI");
+                    Sprite? moodGradient = CreateGradientBarSprite("Assets/Art/UI/MoodBarGradient.png");
+                    Transform? fillTr = sliderTr.Find("Fill Area/Fill");
+                    if (fillTr != null && moodGradient != null)
+                    {
+                        var fillImg = fillTr.GetComponent<Image>();
+                        if (fillImg != null)
+                        {
+                            Undo.RecordObject(fillImg, "Apply 4-Chubik Mood Gradient");
+                            fillImg.sprite = moodGradient;
+                            fillImg.type = Image.Type.Simple;
+                            fillImg.color = Color.white;
+                        }
                     }
                 }
 
@@ -2541,7 +2669,7 @@ namespace Chubiki.UnityEditorTools
                 }
             }
 
-            // 5d. Redesigned fixed-pixel DialogueBoxPanel (1460x340 at bottom center, zero drift)
+            // 5d. Крупное прямоугольное диалоговое окно (1620x380) из ассета KenneyBorders Double (panel-015)
             Transform? boxTr = canvasGo.transform.Find("DialogueBoxPanel");
             if (boxTr != null)
             {
@@ -2552,15 +2680,17 @@ namespace Chubiki.UnityEditorTools
                     boxRt.anchorMin = new Vector2(0.5f, 0f);
                     boxRt.anchorMax = new Vector2(0.5f, 0f);
                     boxRt.pivot = new Vector2(0.5f, 0f);
-                    boxRt.anchoredPosition = new Vector2(0f, 28f);
-                    boxRt.sizeDelta = new Vector2(1460f, 340f);
+                    boxRt.anchoredPosition = new Vector2(0f, 24f);
+                    boxRt.sizeDelta = new Vector2(1620f, 380f);
                 }
 
                 var boxImg = boxTr.GetComponent<Image>();
                 if (boxImg != null)
                 {
                     Undo.RecordObject(boxImg, "Style DialogueBoxPanel Pink Fill");
-                    boxImg.sprite = null;
+                    boxImg.sprite = dialogPanelSprite;
+                    boxImg.type = dialogPanelSprite != null ? Image.Type.Sliced : Image.Type.Simple;
+                    boxImg.pixelsPerUnitMultiplier = 1.0f;
                     boxImg.color = dialogPink;
                 }
 
@@ -2574,9 +2704,10 @@ namespace Chubiki.UnityEditorTools
                 boxShadow.effectColor = shadowColor;
                 boxShadow.useGraphicAlpha = true;
 
-                if (borderSprite != null)
+                Sprite? activeDialogBorder = dialogBorderSprite != null ? dialogBorderSprite : borderSprite;
+                if (activeDialogBorder != null)
                 {
-                    EnsureBorderFrame(boxTr, "BorderFrame", borderSprite, dialogBorderWhite, Vector2.zero, Vector2.zero, 3.5f);
+                    EnsureBorderFrame(boxTr, "BorderFrame", activeDialogBorder, dialogBorderWhite, Vector2.zero, Vector2.zero, 1.0f);
                 }
 
                 // Decorative light-pink bar inside DialogueBoxPanel
@@ -2632,14 +2763,17 @@ namespace Chubiki.UnityEditorTools
                 var badgeImg = badgeGo.GetComponent<Image>();
                 if (badgeImg != null)
                 {
-                    badgeImg.sprite = null;
+                    badgeImg.sprite = dialogPanelSprite;
+                    badgeImg.type = dialogPanelSprite != null ? Image.Type.Sliced : Image.Type.Simple;
+                    badgeImg.pixelsPerUnitMultiplier = 1.0f;
                     badgeImg.color = narratorBadge;
                     badgeImg.raycastTarget = false;
                 }
 
-                if (borderSprite != null)
+                Sprite? activeBadgeBorder = dialogBorderSprite != null ? dialogBorderSprite : borderSprite;
+                if (activeBadgeBorder != null)
                 {
-                    EnsureBorderFrame(badgeGo.transform, "BorderFrame", borderSprite, dialogPink, Vector2.zero, Vector2.zero, 4.5f);
+                    EnsureBorderFrame(badgeGo.transform, "BorderFrame", activeBadgeBorder, dialogPink, Vector2.zero, Vector2.zero, 1.0f);
                 }
 
                 EnsureSoftShadow(badgeGo, shadowColor);
@@ -2649,10 +2783,12 @@ namespace Chubiki.UnityEditorTools
                 if (gmObj != null)
                 {
                     StoryController? sc = gmObj.GetComponent<StoryController>();
-                    if (sc != null && badgeImg != null)
+                    if (sc != null)
                     {
                         var scSo = new SerializedObject(sc);
-                        SetObjRef(scSo, "dialogueSpeakerBadge", badgeImg);
+                        if (badgeImg != null) SetObjRef(scSo, "dialogueSpeakerBadge", badgeImg);
+                        GameObject? meadowObj = GameObject.Find("DapFlowerMeadow");
+                        if (meadowObj != null) SetObjRef(scSo, "dapFlowerMeadow", meadowObj.transform);
                         scSo.ApplyModifiedProperties();
                         EditorUtility.SetDirty(sc);
                     }
@@ -2722,28 +2858,29 @@ namespace Chubiki.UnityEditorTools
                         bRt.anchorMin = new Vector2(0f, 1f);
                         bRt.anchorMax = new Vector2(1f, 1f);
                         bRt.pivot = new Vector2(0.5f, 1f);
-                        bRt.offsetMin = new Vector2(40f, -176f);
-                        bRt.offsetMax = new Vector2(-40f, -50f);
+                        bRt.offsetMin = new Vector2(48f, -206f);
+                        bRt.offsetMax = new Vector2(-48f, -54f);
                     }
 
                     var bodyTmp = bodyTr.GetComponent<TMP_Text>();
                     if (bodyTmp != null)
                     {
                         Undo.RecordObject(bodyTmp, "Style DialogueText");
-                        bodyTmp.fontSize = 30f;
+                        bodyTmp.fontSize = 32f;
                         bodyTmp.enableAutoSizing = true;
-                        bodyTmp.fontSizeMin = 22f;
-                        bodyTmp.fontSizeMax = 30f;
+                        bodyTmp.fontSizeMin = 24f;
+                        bodyTmp.fontSizeMax = 32f;
                         bodyTmp.lineSpacing = 6f;
-                        bodyTmp.alignment = TextAlignmentOptions.TopLeft;
+                        bodyTmp.alignment = TextAlignmentOptions.Center;
                         bodyTmp.textWrappingMode = TextWrappingModes.Normal;
                         bodyTmp.color = Color.white;
                     }
                 }
 
-                // Fixed bottom choice buttons (deep pink with white border & crisp white text)
-                LayoutFixedChoiceButton(boxTr.Find("ChoiceBtn_0"), 92f, 154f, choiceFill, choiceHover, choicePress, choiceBorderWhite, Color.white, borderSprite);
-                LayoutFixedChoiceButton(boxTr.Find("ChoiceBtn_1"), 20f, 82f, choiceFill, choiceHover, choicePress, choiceBorderWhite, Color.white, borderSprite);
+                // Варианты ответа: выше по вертикали (60px), по горизонтали подгоняются под текст в StoryController
+                Sprite? choiceBorder = dialogBorderSprite != null ? dialogBorderSprite : borderSprite;
+                LayoutFixedChoiceButton(boxTr.Find("ChoiceBtn_0"), 92f, 152f, choiceFill, choiceHover, choicePress, choiceBorderWhite, Color.white, choiceBorder, dialogPanelSprite);
+                LayoutFixedChoiceButton(boxTr.Find("ChoiceBtn_1"), 22f, 82f, choiceFill, choiceHover, choicePress, choiceBorderWhite, Color.white, choiceBorder, dialogPanelSprite);
 
                 // Deterministic layer order inside DialogueBoxPanel
                 SetSiblingIfExists(boxTr.Find("BorderFrame"), 0);
@@ -2767,10 +2904,12 @@ namespace Chubiki.UnityEditorTools
                 for (int i = 0; i < allTexts.Length; i++)
                 {
                     TMP_Text txt = allTexts[i];
-                    if (txt != null && txt.font != roundedFont)
+                    if (txt != null)
                     {
                         Undo.RecordObject(txt, "Apply Rounded Nunito Font");
                         txt.font = roundedFont;
+                        if (roundedFont.material != null) txt.fontSharedMaterial = roundedFont.material;
+                        EditorUtility.SetDirty(txt);
                         fontUpdatedCount++;
                     }
                 }
@@ -3210,7 +3349,8 @@ namespace Chubiki.UnityEditorTools
             Color pressedColor,
             Color borderColor,
             Color textColor,
-            Sprite? borderSprite)
+            Sprite? borderSprite,
+            Sprite? fillSprite = null)
         {
             if (btnTr == null)
             {
@@ -3221,14 +3361,14 @@ namespace Chubiki.UnityEditorTools
             if (rt != null)
             {
                 Undo.RecordObject(rt, $"Layout {btnTr.name}");
-                rt.anchorMin = new Vector2(0f, 0f);
-                rt.anchorMax = new Vector2(1f, 0f);
+                rt.anchorMin = new Vector2(0.5f, 0f);
+                rt.anchorMax = new Vector2(0.5f, 0f);
                 rt.pivot = new Vector2(0.5f, 0f);
-                rt.offsetMin = new Vector2(40f, bottomOffset);
-                rt.offsetMax = new Vector2(-40f, topOffset);
+                rt.anchoredPosition = new Vector2(0f, bottomOffset);
+                rt.sizeDelta = new Vector2(680f, topOffset - bottomOffset);
             }
 
-            StyleDialogueChoiceButton(btnTr, fillColor, hoverColor, pressedColor, borderColor, textColor, borderSprite);
+            StyleDialogueChoiceButton(btnTr, fillColor, hoverColor, pressedColor, borderColor, textColor, borderSprite, fillSprite);
 
             Transform? labelTr = btnTr.Find("Label");
             if (labelTr != null)
@@ -3238,20 +3378,20 @@ namespace Chubiki.UnityEditorTools
                 {
                     lrt.anchorMin = Vector2.zero;
                     lrt.anchorMax = Vector2.one;
-                    lrt.offsetMin = new Vector2(26f, 6f);
-                    lrt.offsetMax = new Vector2(-26f, -6f);
+                    lrt.offsetMin = new Vector2(24f, 6f);
+                    lrt.offsetMax = new Vector2(-24f, -6f);
                 }
 
                 var lTmp = labelTr.GetComponent<TMP_Text>();
                 if (lTmp != null)
                 {
                     Undo.RecordObject(lTmp, $"Font {btnTr.name} Label");
-                    lTmp.fontSize = 26f;
+                    lTmp.fontSize = 24f;
                     lTmp.fontStyle = FontStyles.Bold;
                     lTmp.enableAutoSizing = true;
-                    lTmp.fontSizeMin = 20f;
-                    lTmp.fontSizeMax = 26f;
-                    lTmp.alignment = TextAlignmentOptions.MidlineLeft;
+                    lTmp.fontSizeMin = 18f;
+                    lTmp.fontSizeMax = 24f;
+                    lTmp.alignment = TextAlignmentOptions.Center;
                     lTmp.textWrappingMode = TextWrappingModes.Normal;
                     lTmp.color = textColor;
                 }
@@ -3356,7 +3496,8 @@ namespace Chubiki.UnityEditorTools
 
         private static void ConfigureChubikAnimator(
             Transform? npcTr,
-            string idlePath,
+            string sadPath,
+            string happyPath,
             string? blinkPath,
             float breatheSpeed,
             float breatheAmount,
@@ -3374,11 +3515,22 @@ namespace Chubiki.UnityEditorTools
                 anim = Undo.AddComponent<ChubikAnimator2D>(npcTr.gameObject);
             }
 
-            Sprite? idleSprite = LoadFirstSpriteAtPath(idlePath);
+            Sprite? sadSprite = LoadFirstSpriteAtPath(sadPath);
+            Sprite? happySprite = LoadFirstSpriteAtPath(happyPath);
             Sprite? blinkSprite = !string.IsNullOrEmpty(blinkPath) ? LoadFirstSpriteAtPath(blinkPath) : null;
 
+            // В геймплее Чубик изначально грустный (sad-спрайт)
+            SpriteRenderer? sr = npcTr.GetComponent<SpriteRenderer>();
+            if (sr != null && sadSprite != null)
+            {
+                Undo.RecordObject(sr, "Set Sad Chubik Sprite");
+                sr.sprite = sadSprite;
+                EditorUtility.SetDirty(sr);
+            }
+
             var so = new SerializedObject(anim);
-            SetObjRef(so, "idleSprite", idleSprite);
+            SetObjRef(so, "sadSprite", sadSprite);
+            SetObjRef(so, "happySprite", happySprite);
             if (blinkSprite != null)
             {
                 SetObjRef(so, "blinkSprite", blinkSprite);
@@ -3395,6 +3547,98 @@ namespace Chubiki.UnityEditorTools
 
             so.ApplyModifiedProperties();
             EditorUtility.SetDirty(anim);
+        }
+
+        /// <summary>
+        /// Подгоняет BoxCollider2D строго по непрозрачным граням спрайта с небольшим сужением,
+        /// чтобы игрок не упирался в прозрачные поля и удобно подходил к Чубикам.
+        /// </summary>
+        private static void FitTightCharacterCollider(GameObject? go, float shrinkX, float shrinkY, float bottomBias)
+        {
+            if (go == null) return;
+            SpriteRenderer? sr = go.GetComponent<SpriteRenderer>();
+            if (sr == null || sr.sprite == null) return;
+
+            BoxCollider2D? solidCol = go.GetComponent<BoxCollider2D>();
+            if (solidCol == null) solidCol = Undo.AddComponent<BoxCollider2D>(go);
+            solidCol.isTrigger = false;
+
+            Sprite sp = sr.sprite;
+            Bounds tight = sp.bounds;
+            string assetPath = AssetDatabase.GetAssetPath(sp);
+
+            if (!string.IsNullOrEmpty(assetPath) && File.Exists(assetPath) && sp.texture != null && sp.texture.width > 0 && sp.texture.height > 0)
+            {
+                Texture2D tempTex = new(2, 2, TextureFormat.RGBA32, mipChain: false);
+                try
+                {
+                    if (ImageConversion.LoadImage(tempTex, File.ReadAllBytes(assetPath)))
+                    {
+                        float sx = tempTex.width / (float)sp.texture.width;
+                        float sy = tempTex.height / (float)sp.texture.height;
+                        Rect tr = sp.textureRect;
+                        int x0 = Mathf.Clamp(Mathf.FloorToInt(tr.xMin * sx), 0, tempTex.width - 1);
+                        int x1 = Mathf.Clamp(Mathf.CeilToInt(tr.xMax * sx) - 1, x0, tempTex.width - 1);
+                        int y0 = Mathf.Clamp(Mathf.FloorToInt(tr.yMin * sy), 0, tempTex.height - 1);
+                        int y1 = Mathf.Clamp(Mathf.CeilToInt(tr.yMax * sy) - 1, y0, tempTex.height - 1);
+
+                        Color32[] pixels = tempTex.GetPixels32();
+                        int w = tempTex.width;
+                        int minX = x1, maxX = x0, minY = y1, maxY = y0;
+                        bool found = false;
+
+                        for (int y = y0; y <= y1; y++)
+                        {
+                            int row = y * w;
+                            for (int x = x0; x <= x1; x++)
+                            {
+                                if (pixels[row + x].a <= 38) continue;
+                                if (x < minX) minX = x;
+                                if (x > maxX) maxX = x;
+                                if (y < minY) minY = y;
+                                if (y > maxY) maxY = y;
+                                found = true;
+                            }
+                        }
+
+                        if (found && x1 > x0 && y1 > y0)
+                        {
+                            float spanX = (x1 - x0 + 1);
+                            float spanY = (y1 - y0 + 1);
+                            float normMinX = (minX - x0) / spanX;
+                            float normMaxX = (maxX - x0 + 1) / spanX;
+                            float normMinY = (minY - y0) / spanY;
+                            float normMaxY = (maxY - y0 + 1) / spanY;
+
+                            Vector3 bMin = sp.bounds.min;
+                            Vector3 bSize = sp.bounds.size;
+                            Vector2 cMin = new(bMin.x + bSize.x * normMinX, bMin.y + bSize.y * normMinY);
+                            Vector2 cMax = new(bMin.x + bSize.x * normMaxX, bMin.y + bSize.y * normMaxY);
+                            tight = new Bounds((cMin + cMax) * 0.5f, new Vector3(cMax.x - cMin.x, cMax.y - cMin.y, 0f));
+                        }
+                    }
+                }
+                finally
+                {
+                    Object.DestroyImmediate(tempTex);
+                }
+            }
+
+            Vector2 finalSize = new(Mathf.Max(0.1f, tight.size.x * shrinkX), Mathf.Max(0.1f, tight.size.y * shrinkY));
+            Vector2 finalOffset = new(tight.center.x, tight.center.y - tight.size.y * bottomBias);
+
+            Undo.RecordObject(solidCol, $"Fit Tight Collider on {go.name}");
+            solidCol.size = finalSize;
+            solidCol.offset = finalOffset;
+            EditorUtility.SetDirty(solidCol);
+
+            CircleCollider2D? triggerCol = go.GetComponent<CircleCollider2D>();
+            if (triggerCol != null && triggerCol.isTrigger)
+            {
+                Undo.RecordObject(triggerCol, $"Align Trigger Offset on {go.name}");
+                triggerCol.offset = finalOffset;
+                EditorUtility.SetDirty(triggerCol);
+            }
         }
 
         private static void EnsurePanelTransition(GameObject panelGo)
@@ -3473,7 +3717,8 @@ namespace Chubiki.UnityEditorTools
             Color pressedColor,
             Color borderColor,
             Color textColor,
-            Sprite? borderSprite)
+            Sprite? borderSprite,
+            Sprite? fillSprite = null)
         {
             if (btnTr == null)
             {
@@ -3484,7 +3729,9 @@ namespace Chubiki.UnityEditorTools
             if (img != null)
             {
                 Undo.RecordObject(img, $"Style {btnTr.name}");
-                img.sprite = null;
+                img.sprite = fillSprite;
+                img.type = fillSprite != null ? Image.Type.Sliced : Image.Type.Simple;
+                img.pixelsPerUnitMultiplier = 1.0f;
                 img.color = Color.white;
             }
 
@@ -3507,7 +3754,7 @@ namespace Chubiki.UnityEditorTools
 
             if (borderSprite != null)
             {
-                EnsureBorderFrame(btnTr, "BorderFrame", borderSprite, borderColor, Vector2.zero, Vector2.zero, 4.5f);
+                EnsureBorderFrame(btnTr, "BorderFrame", borderSprite, borderColor, Vector2.zero, Vector2.zero, 1.0f);
             }
 
             SetTmpColor(btnTr.Find("Label"), textColor);

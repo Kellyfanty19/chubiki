@@ -6,7 +6,7 @@
       "id": "nano_start",
       "speaker": "Nano",
       "text": "Кажется я далеко убежал",
-      "hint": "Нано быстрый — иди рядом, чтобы он не потерялся.",
+      "hint": "Нано быстрый - иди рядом, чтобы он не потерялся.",
       "moodDelta": 0,
       "nextNodeId": "nano_explain",
       "choices": []
@@ -14,23 +14,23 @@
     {
       "id": "nano_explain",
       "speaker": "Nano",
-      "text": "Я на самом деле хотел немножко пробежаться... когда все начали разбегаться, я посчитал, что буду первее, и убежал далеко. Но понял, что потерялся.",
+      "text": "Я хотел немножко пробежаться... когда все разбежались, я решил, что буду первее, и убежал далеко. Но понял, что потерялся.",
       "hint": "Нужно идти вместе с Нано и довести его до собирающейся компании.",
       "moodDelta": 0,
       "choices": [
         {
           "text": "Пойдём рядом со мной, я доведу тебя до компании",
-          "nextNodeId": "nano_race_offer",
+          "nextNodeId": "nano_brag",
           "persuadeNextNodeId": "nano_persuade",
           "persuadeMoodDelta": -12,
           "isNegative": false,
-          "moodDelta": 5,
+          "moodDelta": 6,
           "triggerChallengeId": null
         },
         {
           "text": "Зачем вообще было убегать так далеко?",
           "nextNodeId": "nano_persuade",
-          "gracefulNextNodeId": null,
+          "gracefulNextNodeId": "nano_brag",
           "isNegative": true,
           "moodDelta": -20,
           "triggerChallengeId": "NanoRunAway"
@@ -38,18 +38,42 @@
       ]
     },
     {
+      "id": "nano_brag",
+      "speaker": "Nano",
+      "text": "Зато я, кажется, побил свой рекорд! Обогнал сам себя и чуть ли не полкарты пролетел!",
+      "hint": "Нано любит похвалу и азарт - поддержи его с улыбкой.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Ого, ты и правда молния! Покажешь дорогу обратно?",
+          "nextNodeId": "nano_race_offer",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Рекорд не считается, если ты потерялся.",
+          "nextNodeId": "nano_persuade",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -18,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
       "id": "nano_race_offer",
       "speaker": "Nano",
-      "text": "О, с тобой не скучно! Только чур не отставай — я буду идти впереди, но буду оглядываться. Готов проверить, кто быстрее дойдёт до регистрации?",
-      "hint": "Поддержи игру Нано — и он спокойно пойдёт рядом до компании.",
+      "text": "О, с тобой не скучно! Только чур не отставай - я буду идти впереди и оглядываться. Проверим, кто быстрее дойдёт?",
+      "hint": "Поддержи игру Нано - и он спокойно пойдёт рядом до компании.",
       "moodDelta": 0,
       "choices": [
         {
           "text": "Конечно! Идём вместе, держимся рядом.",
-          "nextNodeId": null,
+          "nextNodeId": "nano_secret",
           "isNegative": false,
-          "moodDelta": 5,
-          "triggerChallengeId": "NanoEscort"
+          "moodDelta": 8,
+          "triggerChallengeId": null
         },
         {
           "text": "Никаких гонок, просто иди куда говорят.",
@@ -57,6 +81,30 @@
           "isNegative": true,
           "canBeForgivenOnEasy": false,
           "moodDelta": -20,
+          "triggerChallengeId": "NanoRunAway"
+        }
+      ]
+    },
+    {
+      "id": "nano_secret",
+      "speaker": "Nano",
+      "text": "Честно говоря... бегать одному скучновато. Круто, когда рядом есть с кем посмеяться по дороге!",
+      "hint": "Нано готов вернуться - просто держись рядом до подиума.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Погнали к ребятам, я рядом!",
+          "nextNodeId": null,
+          "isNegative": false,
+          "moodDelta": 8,
+          "triggerChallengeId": "NanoEscort"
+        },
+        {
+          "text": "Хватит болтать, беги давай уже.",
+          "nextNodeId": "nano_offended",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -22,
           "triggerChallengeId": "NanoRunAway"
         }
       ]
@@ -70,10 +118,10 @@
       "choices": [
         {
           "text": "Договорились, идём вместе и посмотрим, кто быстрее дойдёт!",
-          "nextNodeId": null,
+          "nextNodeId": "nano_secret",
           "isNegative": false,
-          "moodDelta": 5,
-          "triggerChallengeId": "NanoEscort"
+          "moodDelta": 6,
+          "triggerChallengeId": null
         },
         {
           "text": "Стой на месте и не бегай, ты только мешаешь.",
@@ -96,7 +144,7 @@
           "text": "Ладно, прости, погнали вместе!",
           "nextNodeId": null,
           "isNegative": false,
-          "moodDelta": 5,
+          "moodDelta": 6,
           "triggerChallengeId": "NanoEscort"
         },
         {

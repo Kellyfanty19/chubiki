@@ -82,7 +82,7 @@ namespace Chubiki.UnityBridge
                 _playerInRange = false;
                 _popTimer = PopDuration;
                 if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayPickup();
-                storyController.ShowQuestStatus("Бабочка поймана! Отнеси её Плобу (снизу слева).");
+                storyController.ShowQuestStatus("Бабочка поймана! Отнеси её Плобу!");
             }
         }
 
@@ -96,6 +96,13 @@ namespace Chubiki.UnityBridge
             _popTimer = PopDuration;
             if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayPickup();
             transform.position = target.position + new Vector3(0.9f, 0.6f, 0f);
+        }
+
+        /// <summary>Переносит точку спавна бабочки (и её текущую позицию) в случайные координаты новой игры.</summary>
+        public void SetSpawnPosition(Vector3 worldPos)
+        {
+            _homePosition = new Vector3(worldPos.x, worldPos.y, _homePosition.z);
+            transform.position = _homePosition;
         }
 
         public void ResetButterfly()

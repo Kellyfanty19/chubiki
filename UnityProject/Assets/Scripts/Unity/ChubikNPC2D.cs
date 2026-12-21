@@ -159,7 +159,7 @@ namespace Chubiki.UnityBridge
                             if (challengeController != null) challengeController.ClearPlobWall();
                             CompleteQuest();
                         }
-                        else storyController.ShowQuickDialogueLine(displayName, "Бабочка где-то справа ниже меня... поймай её на [E] и принеси сюда!");
+                        else storyController.ShowQuickDialogueLine(displayName, "Бабочка где-то на карте (часто сидит на цветочках)... поймай её на [E] и принеси сюда!");
                     }
                     else if (challengeController != null)
                     {
@@ -199,12 +199,21 @@ namespace Chubiki.UnityBridge
             {
                 storyController.ShowQuestStatus(butterflyItem != null && butterflyItem.IsPickedUp
                     ? "Бабочка уже с тобой! Нажми [E] рядом с Плобом, чтобы показать её ему!"
-                    : "Найди бабочку (справа снизу рядом с подиумом регистрации) и принеси её Плобу!");
+                    : "Найди бабочку на карте (она любит сидеть на цветочках!) и принеси её Плобу!");
             }
             else if (IsId("Blim") && challengeController != null) challengeController.StartBlimGazeChallenge();
             else if (IsId("Nano") && challengeController != null) { challengeController.StartNanoEscortChallenge(_pendingNanoRunAway); _pendingNanoRunAway = false; }
             else if (IsId("Dap") && challengeController != null) challengeController.StartDapHillsChallenge();
             else if (storyController != null) storyController.ShowQuestStatus($"Квест активен: {questTitle} (подойди к {displayName} и нажми [E])");
+        }
+
+        /// <summary>Реагирует на положительный или отрицательный ответ игрока: меняет спрайт (sad ↔ happy) и анимацию.</summary>
+        public void ReactToMoodChoice(bool positive)
+        {
+            if (_animator == null) return;
+            _animator.SetMoodVisual(positive);
+            if (positive) _animator.PlayTalkBounce();
+            else _animator.PlayHurtShiver();
         }
 
         /// <summary>Завершает квест, проигрывает радостную анимацию + звук и отправляет Чубика на подиум.</summary>
@@ -215,7 +224,7 @@ namespace Chubiki.UnityBridge
             _playerInRange = false;
             Debug.Log($"[Quest] {displayName}: Active -> Completed ({questTitle})");
 
-            if (_animator != null) _animator.PlayHappyPop();
+            if (_animator != null) { _animator.SetMoodVisual(true); _animator.PlayHappyPop(); }
             if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayQuestComplete();
             if (storyController != null)
             {
@@ -241,13 +250,20 @@ namespace Chubiki.UnityBridge
             IsReturned = _isMovingToRegistration = _playerInRange = _pendingNanoRunAway = _plobWallPending = false;
             _returnVelocity = Vector3.zero; _runOffSpeed = 0f;
             SetSolidColliderEnabled(false);
-            if (_animator != null) _animator.PlayHurtShiver();
+            if (_animator != null) { _animator.SetMoodVisual(false); _animator.PlayHurtShiver(); }
             if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayOffended();
             if (indicatorArrow != null) indicatorArrow.SetActive(false);
 
             Vector3 outward = new(transform.position.x, transform.position.y, 0f);
             _runOffDir = outward.sqrMagnitude < 0.001f ? Vector3.right : outward.normalized;
             _isRunningOffMap = true;
+        }
+
+        /// <summary>Переносит точку спавна Чубика (и его текущую позицию) в случайные координаты новой игры.</summary>
+        public void SetSpawnPosition(Vector3 worldPos)
+        {
+            _initialPosition = new Vector3(worldPos.x, worldPos.y, _initialPosition.z);
+            transform.position = _initialPosition;
         }
 
         public void ResetNpcState()

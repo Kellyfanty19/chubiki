@@ -45,8 +45,8 @@ namespace Chubiki.UnityBridge
         // 2. Блим: ритм-игра Friday Night Funkin' с пулом нот
         private struct FnfNote { public GameObject Go; public GazeDir Dir; public float LocalY; }
         private bool _blimActive, _blimScaleCached;
-        private int _blimStep, _blimTotalSteps = 6, _blimMistakes;
-        private float _fnfSpawnTimer, _fnfScrollSpeed = 2.5f, _fnfSpawnInterval = 0.95f;
+        private int _blimStep, _blimTotalSteps = 6, _blimMistakes, _lastFnfLane = -1, _sameLaneStreak;
+        private float _fnfSpawnTimer, _fnfScrollSpeed = 2.5f, _fnfSpawnInterval = 0.95f, _fnfIntervalJitter = 0.18f, _fnfBurstChance = 0.20f;
         private const float FnfReceptorY = 1.35f, FnfSpawnY = -1.65f;
         private readonly List<FnfNote> _fnfNotes = new();
         private readonly Stack<GameObject> _fnfNotePool = new();
@@ -73,19 +73,19 @@ namespace Chubiki.UnityBridge
         private GameObject? _nanoArrowGo;
         private SpriteRenderer? _nanoArrowSr;
 
-        // 4. Дап: холмы holms.png с пулом объектов и плавным подъёмом/уходом под землю
+        // 4. Дап: холмы holms.png с пулом объектов - остаются на карте и опускаются по [E / Пробел]
         private struct DapHillPoolEntry { public GameObject Go; public SpriteRenderer Sr; public BoxCollider2D Col; }
         private struct DapHillInstance
         {
             public GameObject Go; public SpriteRenderer Sr; public BoxCollider2D Col;
-            public Vector3 BasePos; public float TargetScale, Age, Lifetime, PopTimer; public bool PoppingOut;
+            public Vector3 BasePos; public float TargetScale, Age, PopTimer; public bool PoppingOut;
         }
         private bool _dapActive, _dapScaleCached;
         private readonly List<DapHillInstance> _dapHills = new();
         private readonly Stack<DapHillPoolEntry> _dapHillPool = new();
         private float _dapHillSpawnTimer;
         private int _dapHillsCleared, _dapHillSerial;
-        private const float DapHillSpawnInterval = 0.33f, DapHillRiseDuration = 0.30f, DapHillSinkDuration = 0.35f, DapHillPopOutDuration = 0.18f;
+        private const float DapHillSpawnInterval = 0.33f, DapHillRiseDuration = 0.30f, DapHillPopOutDuration = 0.28f;
         private const int MaxActiveDapHills = 10;
         private Vector3 _dapBaseScale = Vector3.one;
         private Vector2 _dapVel;
@@ -130,7 +130,7 @@ namespace Chubiki.UnityBridge
             ClearAllDapHills();
             ClearFnfNotes();
 
-            _blimActive = false; _blimStep = _blimMistakes = 0;
+            _blimActive = false; _blimStep = _blimMistakes = 0; _lastFnfLane = -1; _sameLaneStreak = 0;
             if (_blimBoardGo != null) _blimBoardGo.SetActive(false);
             if (blimNpc != null)
             {
@@ -252,16 +252,16 @@ namespace Chubiki.UnityBridge
             if (!_blimScaleCached) { _blimBaseScale = blimNpc.transform.localScale; _blimScaleCached = true; }
 
             ClearFnfNotes();
-            _blimActive = true; _blimStep = _blimMistakes = 0; _fnfSpawnTimer = 0.25f;
+            _blimActive = true; _blimStep = _blimMistakes = 0; _lastFnfLane = -1; _sameLaneStreak = 0; _fnfSpawnTimer = 0.25f;
 
             DifficultyLevel level = storyController != null && storyController.Engine is not null
                 ? storyController.Engine.Difficulty.Level
                 : DifficultyLevel.Medium;
-            (_blimTotalSteps, _fnfScrollSpeed, _fnfSpawnInterval) = level switch
+            (_blimTotalSteps, _fnfScrollSpeed, _fnfSpawnInterval, _fnfIntervalJitter, _fnfBurstChance) = level switch
             {
-                DifficultyLevel.Easy => (5, 2.0f, 1.15f),
-                DifficultyLevel.Hard => (7, 3.0f, 0.80f),
-                _ => (6, 2.5f, 0.95f)
+                DifficultyLevel.Easy => (Random.Range(4, 7), Random.Range(1.75f, 2.25f), Random.Range(1.00f, 1.30f), 0.12f, 0f),
+                DifficultyLevel.Hard => (Random.Range(7, 11), Random.Range(2.85f, 3.45f), Random.Range(0.62f, 0.88f), 0.24f, 0.35f),
+                _ => (Random.Range(6, 9), Random.Range(2.35f, 2.85f), Random.Range(0.78f, 1.05f), 0.18f, 0.20f)
             };
 
             EnsureBlimBoard();
@@ -301,6 +301,10 @@ namespace Chubiki.UnityBridge
         {
             if (_blimBoardGo == null) return;
             int lane = Random.Range(0, 4);
+            // Не допускаем 3 одинаковые стрелки подряд — ритм остаётся живым
+            if (lane == _lastFnfLane && _sameLaneStreak >= 2) lane = (lane + Random.Range(1, 4)) % 4;
+            _sameLaneStreak = lane == _lastFnfLane ? _sameLaneStreak + 1 : 1;
+            _lastFnfLane = lane;
             GazeDir dir = FnfLaneOrder[lane];
 
             GameObject? noteGo = null;
@@ -370,7 +374,13 @@ namespace Chubiki.UnityBridge
             }
 
             _fnfSpawnTimer -= Time.deltaTime;
-            if (_fnfSpawnTimer <= 0f) { _fnfSpawnTimer = _fnfSpawnInterval; SpawnRandomFnfNote(); }
+            if (_fnfSpawnTimer <= 0f)
+            {
+                float nextDelay = _fnfSpawnInterval + Random.Range(-_fnfIntervalJitter, _fnfIntervalJitter);
+                if (_fnfBurstChance > 0f && Random.value < _fnfBurstChance) nextDelay *= 0.65f;
+                _fnfSpawnTimer = Mathf.Max(0.42f, nextDelay);
+                SpawnRandomFnfNote();
+            }
 
             int patience = storyController.Engine?.Difficulty.PatienceLimit ?? 4;
 
@@ -588,7 +598,7 @@ namespace Chubiki.UnityBridge
             if (storyController != null)
             {
                 storyController.SetChallengeFocusHud(true, false);
-                storyController.ShowQuestStatus("Дап: «Вместе мы справимся!» — холмы выходят из-под земли! Обходи или расчищай на [E / Пробел] и веди Дапа к друзьям!");
+                storyController.ShowQuestStatus("Холмы остаются на карте - обходи их или нажимай [E], чтобы опустить, и веди Дапа к друзьям!");
             }
         }
 
@@ -652,7 +662,7 @@ namespace Chubiki.UnityBridge
             var inst = new DapHillInstance
             {
                 Go = go, Sr = sr, Col = col, BasePos = chosen,
-                TargetScale = Random.Range(0.13f, 0.19f), Lifetime = Random.Range(2.1f, 2.7f)
+                TargetScale = Random.Range(0.13f, 0.19f)
             };
             ApplyHillVisual(inst, 1.15f, 0.01f / inst.TargetScale, -0.55f, 0.25f, false);
             _dapHills.Add(inst);
@@ -674,34 +684,40 @@ namespace Chubiki.UnityBridge
                 if (_dapHillSpawnTimer <= 0f) { _dapHillSpawnTimer = DapHillSpawnInterval; SpawnRandomVisibleHill(); }
             }
 
-            // Анимация появления, стояния, ухода под землю и расчистки холмов
+            Camera? cam = GetMainCamera();
+            Vector3 camCenter = cam != null && cam.orthographic ? cam.transform.position : playerTransform.position;
+            float halfH = cam != null && cam.orthographic ? cam.orthographicSize : 4.2f;
+            float halfW = cam != null && cam.orthographic ? halfH * cam.aspect : 7.5f;
+
+            // Анимация появления, удержания в зоне видимости, удаления за кадром и опускания по [E / Пробел]
             for (int i = _dapHills.Count - 1; i >= 0; i--)
             {
                 DapHillInstance h = _dapHills[i];
                 if (h.Go == null) { _dapHills.RemoveAt(i); continue; }
+
+                // Убираем холм, если он ушёл за границу экрана игрока - так они появляются всю дорогу
+                if (Mathf.Abs(h.BasePos.x - camCenter.x) > halfW + 1.8f || Mathf.Abs(h.BasePos.y - camCenter.y) > halfH + 1.8f)
+                {
+                    ReturnDapHillToPool(h);
+                    _dapHills.RemoveAt(i);
+                    continue;
+                }
 
                 if (h.PoppingOut)
                 {
                     h.PopTimer += Time.deltaTime;
                     if (h.PopTimer >= DapHillPopOutDuration) { ReturnDapHillToPool(h); _dapHills.RemoveAt(i); continue; }
                     float t = Mathf.Clamp01(h.PopTimer / DapHillPopOutDuration), inv = 1f - t;
-                    ApplyHillVisual(h, 1f + 0.15f * t, inv, -0.55f * t, inv, false);
+                    ApplyHillVisual(h, 1f + 0.08f * t, inv, -0.55f * t, inv, false);
                     _dapHills[i] = h;
                     continue;
                 }
 
-                h.Age += Time.deltaTime;
-                if (h.Age >= h.Lifetime) { ReturnDapHillToPool(h); _dapHills.RemoveAt(i); continue; }
-
                 if (h.Age < DapHillRiseDuration)
                 {
+                    h.Age += Time.deltaTime;
                     float t = Mathf.Clamp01(h.Age / DapHillRiseDuration), ease = 1f - (1f - t) * (1f - t);
                     ApplyHillVisual(h, Mathf.Lerp(1.15f, 1f, ease), ease, Mathf.Lerp(-0.55f, 0f, ease), Mathf.Lerp(0.25f, 1f, ease), t >= 0.35f);
-                }
-                else if (h.Age >= h.Lifetime - DapHillSinkDuration)
-                {
-                    float t = Mathf.Clamp01((h.Age - (h.Lifetime - DapHillSinkDuration)) / DapHillSinkDuration), inv = 1f - t;
-                    ApplyHillVisual(h, Mathf.Lerp(1f, 1.12f, t), inv, -0.55f * t, inv, false);
                 }
                 else
                 {
@@ -710,7 +726,7 @@ namespace Chubiki.UnityBridge
                 _dapHills[i] = h;
             }
 
-            // Расчистка ближайшего холма по [E / Пробел]
+            // Опускаем ближайший холм обратно под землю по [E / Пробел]
             if (!storyController.IsDialogueOpen && !storyController.WasDialogueClosedThisFrame && (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space)))
             {
                 int nearest = -1; float best = 4.2f;
@@ -728,7 +744,7 @@ namespace Chubiki.UnityBridge
                     _dapHills[nearest] = hit;
                     _dapHillsCleared++;
                     if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayPickup();
-                    storyController.ShowQuestStatus($"Дап: «Вместе мы справимся!» — холм расчищен ({_dapHillsCleared})! Веди Дапа к друзьям!");
+                    storyController.ShowQuestStatus($"Холм опущен ({_dapHillsCleared})! Веди Дапа к друзьям!");
                 }
             }
 
