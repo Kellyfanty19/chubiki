@@ -1,0 +1,24 @@
+{
+  "sceneId": "intro_scene",
+  "startNodeId": "intro_1",
+  "nodes": [
+    {
+      "id": "intro_1",
+      "speaker": "Player",
+      "text": "Стойте, вы куда?",
+      "hint": "Шкала настроения справа сверху, подсказки и мини-карта - слева сверху.",
+      "moodDelta": 0,
+      "nextNodeId": "intro_2",
+      "choices": []
+    },
+    {
+      "id": "intro_2",
+      "speaker": "Player",
+      "text": "*блин, опять разбежались, что-то Claude напутал*",
+      "hint": "Найди всех четырёх Чубиков и верни их на место!",
+      "moodDelta": 0,
+      "nextNodeId": null,
+      "choices": []
+    }
+  ]
+}

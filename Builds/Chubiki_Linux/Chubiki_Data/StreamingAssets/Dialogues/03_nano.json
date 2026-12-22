@@ -1,0 +1,200 @@
+{
+  "sceneId": "nano_scene",
+  "startNodeId": "nano_start",
+  "nodes": [
+    {
+      "id": "nano_start",
+      "speaker": "Nano",
+      "text": "О, привет! Слушай, кажется, я далековато убежал...",
+      "hint": "Нано быстрый - держись на его волне.",
+      "moodDelta": 0,
+      "nextNodeId": "nano_explain",
+      "choices": []
+    },
+    {
+      "id": "nano_explain",
+      "speaker": "Nano",
+      "text": "Короче, хотел быстренько быть первым - опа! - а тут вообще ничего нет. Заблудился. Ну, бывает!",
+      "hint": "Можно подыграть, позвать по делу или пожурить.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Ого, ну ты даёшь! Покажешь, как так быстро?",
+          "nextNodeId": "nano_brag",
+          "persuadeNextNodeId": "nano_persuade",
+          "persuadeMoodDelta": -12,
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Ладно, я выведу тебя назад. Идём?",
+          "nextNodeId": "nano_race_offer",
+          "isNegative": false,
+          "moodDelta": 0,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Зачем было так далеко убегать?",
+          "nextNodeId": "nano_persuade",
+          "gracefulNextNodeId": "nano_brag",
+          "isNegative": true,
+          "moodDelta": -20,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "nano_brag",
+      "speaker": "Nano",
+      "text": "Ха, зато я рекорд побил! Полкарты пролетел - легко! Сам себя чуть не обогнал!",
+      "hint": "Нано любит азарт и живую игру.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Круто! Проверим, кто быстрее дойдёт?",
+          "nextNodeId": "nano_race_offer",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Рекорд не считается, если ты потерялся.",
+          "nextNodeId": "nano_persuade",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -18,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "nano_race_offer",
+      "speaker": "Nano",
+      "text": "О, с тобой не скучно! Давай так: я впереди - опа! - и оглядываюсь. Спорим, я первый дойду?",
+      "hint": "Можно пойти рядом, устроить догонялки или надавить.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "По рукам! Держимся рядом и стартуем!",
+          "nextNodeId": "nano_secret",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Спорим, я тебя и так догоню!",
+          "nextNodeId": "nano_chase_start",
+          "isNegative": false,
+          "moodDelta": 0,
+          "triggerChallengeId": "NanoRunAway"
+        },
+        {
+          "text": "Никаких гонок. Иди куда говорят.",
+          "nextNodeId": "nano_offended",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -20,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "nano_secret",
+      "speaker": "Nano",
+      "text": "Честно? Одному бегать скучновато... Короче, классно, когда рядом есть с кем погонять!",
+      "hint": "Иди рядом с Нано до серого подиума регистрации.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Погнали к ребятам! Я прямо за тобой.",
+          "nextNodeId": null,
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": "NanoEscort"
+        },
+        {
+          "text": "Хватит болтать - беги уже, я догоню!",
+          "nextNodeId": "nano_chase_start",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -18,
+          "triggerChallengeId": "NanoRunAway"
+        }
+      ]
+    },
+    {
+      "id": "nano_persuade",
+      "speaker": "Nano",
+      "text": "Эй, я просто быстрый! Мне скучно тащиться как черепаха - я вообще сейчас снова рвану!",
+      "hint": "Позови Нано в пробежку, не тормози его грубо.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Ладно-ладно, бежим вместе! Кто первый?",
+          "nextNodeId": "nano_secret",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Ну попробуй убеги - я тебя поймаю!",
+          "nextNodeId": "nano_chase_start",
+          "isNegative": false,
+          "moodDelta": 0,
+          "triggerChallengeId": "NanoRunAway"
+        },
+        {
+          "text": "Стой смирно. Ты только мешаешь!",
+          "nextNodeId": "nano_offended",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -25,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "nano_offended",
+      "speaker": "Nano",
+      "text": "Опа, мешаю?! Ну тогда сам разбирайся, если такой умный!",
+      "hint": "Осторожно: ещё один упрёк - и Нано уйдёт.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Прости, перегнул. Погнали вместе!",
+          "nextNodeId": null,
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": "NanoEscort"
+        },
+        {
+          "text": "Не до шуток, ты всех подводишь. Уходи!",
+          "nextNodeId": "nano_hurt_leave",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": 0,
+          "triggerChallengeId": "ChubikLeave"
+        }
+      ]
+    },
+    {
+      "id": "nano_chase_start",
+      "speaker": "Nano",
+      "text": "Опа, не веришь? Тогда догоняй - посмотрим, кто первый!",
+      "hint": "Догони Нано по стрелке над игроком!",
+      "moodDelta": 0,
+      "nextNodeId": null,
+      "choices": []
+    },
+    {
+      "id": "nano_hurt_leave",
+      "speaker": "Nano",
+      "text": "Знаешь что? Одному бегать всё-таки веселее, чем слушать нотации. Пока.",
+      "hint": "Нано уходит...",
+      "moodDelta": 0,
+      "nextNodeId": null,
+      "choices": []
+    }
+  ]
+}

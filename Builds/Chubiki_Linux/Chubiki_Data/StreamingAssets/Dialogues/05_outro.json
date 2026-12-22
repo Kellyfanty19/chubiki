@@ -1,0 +1,24 @@
+{
+  "sceneId": "outro_scene",
+  "startNodeId": "outro_1",
+  "nodes": [
+    {
+      "id": "outro_1",
+      "speaker": "Narrator",
+      "text": "Все четверо Чубиков снова собрались на подиуме и весело переглядываются.",
+      "hint": "История завершена!",
+      "moodDelta": 0,
+      "nextNodeId": "outro_2",
+      "choices": []
+    },
+    {
+      "id": "outro_2",
+      "speaker": "Dap",
+      "text": "Ура, все снова в сборе! Без всех вместе как-то совсем не то!",
+      "hint": "Все Чубики собрались вместе!",
+      "moodDelta": 0,
+      "nextNodeId": null,
+      "choices": []
+    }
+  ]
+}

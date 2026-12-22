@@ -1,0 +1,192 @@
+{
+  "sceneId": "plob_scene",
+  "startNodeId": "plob_start",
+  "nodes": [
+    {
+      "id": "plob_start",
+      "speaker": "Narrator",
+      "text": "Плоб сидит в стороне. Большой, тихий, будто держит в себе целую тучу.",
+      "hint": "Спроси Плоба спокойно - он расскажет, что случилось.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Вернись на место. Без тебя на сайте некрасиво.",
+          "nextNodeId": "plob_refused_wall",
+          "gracefulNextNodeId": "plob_story",
+          "isNegative": true,
+          "moodDelta": -15,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Чего такой унылый? Что случилось?",
+          "nextNodeId": "plob_story",
+          "persuadeNextNodeId": "plob_persuade",
+          "persuadeMoodDelta": -15,
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "plob_story",
+      "speaker": "Plob",
+      "text": "Ну вот так вышло... Я медленный, а хотел на бабочку глянуть. Потерял из виду. Буду рад, если поможешь найти.",
+      "hint": "Помоги Плобу найти бабочку.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Окей, хорошо. Поищу её для тебя.",
+          "nextNodeId": "plob_hint_dap",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Тебе серьёзно так нужна эта бабочка?",
+          "nextNodeId": "plob_wisdom",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -15,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "plob_hint_dap",
+      "speaker": "Plob",
+      "text": "Хорошо. Кажется, я видел, что она улетела в сторону Дапа - к поляне цветов. Я буду ждать здесь.",
+      "hint": "Можно оставить Плоба ждать или позвать его с собой.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "...*промолчать*",
+          "nextNodeId": null,
+          "isNegative": false,
+          "moodDelta": 0,
+          "triggerChallengeId": "PlobCancelWall"
+        },
+        {
+          "text": "Ты можешь пойти со мной.",
+          "nextNodeId": "plob_follow",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": "PlobFollow"
+        }
+      ]
+    },
+    {
+      "id": "plob_wisdom",
+      "speaker": "Plob",
+      "text": "Ну да. Красота - это когда что-то живёт. А увидеть красоту - дано только живому.",
+      "hint": "Плоб говорит тихо, но очень серьёзно.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Мудро. Я поищу, раз она так важна.",
+          "nextNodeId": "plob_wait_or_follow",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Мне всё равно безразлична эта бабочка.",
+          "nextNodeId": "plob_hurt_leave",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": 0,
+          "triggerChallengeId": "PlobLeave"
+        }
+      ]
+    },
+    {
+      "id": "plob_wait_or_follow",
+      "speaker": "Plob",
+      "text": "Я буду ждать здесь. Если забудешь, какого цвета кто из ребят - спроси меня.",
+      "hint": "Подойди к Плобу на [E], если понадобится подсказка о цветах.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "...*промолчать*",
+          "nextNodeId": null,
+          "isNegative": false,
+          "moodDelta": 0,
+          "triggerChallengeId": "PlobCancelWall"
+        },
+        {
+          "text": "Ты можешь пойти со мной.",
+          "nextNodeId": "plob_follow",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": "PlobFollow"
+        }
+      ]
+    },
+    {
+      "id": "plob_follow",
+      "speaker": "Plob",
+      "text": "Хорошо. Пойду с тобой. Только не спеши - я тяжёлый. Подойди, если нужно подсказать, кто какого цвета.",
+      "hint": "Плоб идёт следом! Нажми [E] на нём, чтобы спросить цвет друзей.",
+      "moodDelta": 0,
+      "nextNodeId": null,
+      "choices": []
+    },
+    {
+      "id": "plob_hurt_leave",
+      "speaker": "Plob",
+      "text": "Тебе безразлична не бабочка, а помощь мне.",
+      "hint": "Плоб тихо уходит...",
+      "moodDelta": 0,
+      "nextNodeId": null,
+      "choices": []
+    },
+    {
+      "id": "plob_refused_wall",
+      "speaker": "Plob",
+      "text": "Мне неприятно. Я не для красоты. Раз так - попробуй сам пройти через меня.",
+      "hint": "Пообещай поискать бабочку или откажи.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Постой. Я погорячился - расскажи, что случилось?",
+          "nextNodeId": "plob_story",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": "PlobCancelWall"
+        },
+        {
+          "text": "Мне незачем это делать.",
+          "nextNodeId": null,
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -15,
+          "triggerChallengeId": "PlobWall"
+        }
+      ]
+    },
+    {
+      "id": "plob_persuade",
+      "speaker": "Plob",
+      "text": "Не надо. Тебе всё равно некогда... Я тут сам постою.",
+      "hint": "Поддержи Плоба спокойно.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Мне правда важно. Расскажи спокойно.",
+          "nextNodeId": "plob_story",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Хватит упрямиться. Возвращайся.",
+          "nextNodeId": "plob_refused_wall",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -15,
+          "triggerChallengeId": null
+        }
+      ]
+    }
+  ]
+}
