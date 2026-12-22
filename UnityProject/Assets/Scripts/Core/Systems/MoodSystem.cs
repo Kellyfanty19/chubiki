@@ -25,6 +25,17 @@ namespace Chubiki.Systems
             return player.Mood - previous;
         }
 
+        public int ApplyDeltaToCharacter(CharacterRole character, int rawDelta, DifficultySettings difficulty)
+        {
+            int adjustedDelta = rawDelta < 0
+                ? (int)Math.Round(rawDelta * difficulty.NegativeMoodMultiplier)
+                : rawDelta;
+
+            int previous = character.Mood;
+            character.Mood = ClampMood(character.Mood + adjustedDelta);
+            return character.Mood - previous;
+        }
+
         public string GetMoodLabel(int mood) =>
             mood switch
             {

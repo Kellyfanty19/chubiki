@@ -34,13 +34,15 @@ namespace Chubiki.Models
             set => _elapsedSeconds = value < 0 ? 0 : value;
         }
 
+        public int? UserId { get; set; }
         public IReadOnlyList<string> FoundChubiks => _foundChubiks;
         public int FoundCount => _foundChubiks.Count;
 
-        public Player(string name, int initialMood)
+        public Player(string name, int initialMood, int? userId = null)
         {
             Name = name;
             Mood = initialMood;
+            UserId = userId;
         }
 
         public bool HasFound(string chubikName) => _foundChubiks.Contains(chubikName);

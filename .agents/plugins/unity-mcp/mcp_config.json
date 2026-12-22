@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "chubiki-unity": {
+      "command": "python3",
+      "args": [
+        "/home/kelifanty19/Downloads/chubikiElifBulisheva/mcp/unity_mcp_server.py"
+      ],
+      "env": {
+        "UNITY_MCP_BRIDGE_URL": "http://127.0.0.1:27182/"
+      }
+    }
+  }
+}
+

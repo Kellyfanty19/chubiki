@@ -4,43 +4,159 @@
   "nodes": [
     {
       "id": "blim_start",
-      "speaker": "Narrator",
-      "text": "Путь ведёт через розовую «хмурю» — небольшую обидчивую бурю. В её центре стоит розовый Блим, отвернувшись от всех.",
-      "hint": "Блим обидчив: ему критически важно твоё внимание.",
-      "moodDelta": 0,
-      "nextNodeId": "blim_complaint",
-      "choices": []
-    },
-    {
-      "id": "blim_complaint",
       "speaker": "Blim",
-      "text": "Никто не обратил на меня внимания, когда я звал их! Они просто меня не заметили, вот я и ушёл!",
-      "hint": "Любой ответ приведёт к проверке внимательности — следи, куда смотрит Блим!",
+      "text": "О, неужели меня заметили? Я вообще-то звал всех. Но никто даже не повернулся...",
+      "hint": "Блиму важно, чтобы его действительно услышали.",
       "moodDelta": 0,
       "choices": [
         {
-          "text": "Они не специально, вернись пожалуйста на место.",
-          "nextNodeId": "blim_after_gaze",
-          "moodDelta": -5,
-          "triggerChallengeId": "BlimGaze"
+          "text": "Я здесь и слушаю. Что ты хотел показать?",
+          "nextNodeId": "blim_feelings_open",
+          "persuadeNextNodeId": "blim_persuade",
+          "persuadeMoodDelta": -12,
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": null
         },
         {
-          "text": "Хорошо, я тебя слышу. Но как тебя тогда вернуть?",
-          "nextNodeId": "blim_after_gaze",
-          "moodDelta": 5,
-          "triggerChallengeId": "BlimGaze"
+          "text": "...*промолчать и посмотреть на него*",
+          "nextNodeId": "blim_feelings_open",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Они не специально. Вернись на место, ладно?",
+          "nextNodeId": "blim_feelings_guarded",
+          "gracefulNextNodeId": "blim_feelings_open",
+          "isNegative": true,
+          "moodDelta": -20,
+          "triggerChallengeId": null
         }
       ]
     },
     {
-      "id": "blim_after_gaze",
+      "id": "blim_feelings_open",
       "speaker": "Blim",
-      "text": "Спасибо, что обратил на меня внимание... Ладно, настроение получше — пойду на своё место!",
-      "hint": "Блим возвращается к регистрации в хорошем настроении!",
-      "moodDelta": 8,
+      "text": "Конечно, все смотрят на быстрого Нано или весёлого Дапа. А я? Стою, показываю - будто меня и нет.",
+      "hint": "Покажи Блиму, что ты правда смотришь именно на него.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Я вижу тебя. Давай посмотрю вместе с тобой.",
+          "nextNodeId": "blim_gaze_warm",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": "BlimGaze"
+        },
+        {
+          "text": "Да ладно, ты просто всё близко к сердцу берёшь.",
+          "nextNodeId": "blim_offended",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -22,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "blim_feelings_guarded",
+      "speaker": "Blim",
+      "text": "«Не специально»... Как удобно! Когда я звал - никто даже не обернулся.",
+      "hint": "Попробуй услышать Блима без отмашек.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Ты прав, прости. Покажи, что ты заметил.",
+          "nextNodeId": "blim_gaze_warm",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": "BlimGaze"
+        },
+        {
+          "text": "Опять обиды на ровном месте...",
+          "nextNodeId": "blim_offended",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -25,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "blim_persuade",
+      "speaker": "Blim",
+      "text": "Ага, конечно... Ты даже сейчас в сторону смотришь! Просто хочешь поскорее уйти, да?",
+      "hint": "Убеди Блима, что твоё внимание только на нём.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Нет! Смотрю только на тебя. Покажи куда.",
+          "nextNodeId": "blim_feelings_open",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Ой, хватит обижаться. Пошли уже.",
+          "nextNodeId": "blim_offended",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": -30,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "blim_offended",
+      "speaker": "Blim",
+      "text": "Опять?! Я же говорю - меня никто не слушает! Тебе вообще всё равно на меня?",
+      "hint": "Ещё одна холодная фраза - и Блим уйдёт.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Прости, я был неправ. Покажи, куда смотреть.",
+          "nextNodeId": "blim_gaze_tense",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": "BlimGaze"
+        },
+        {
+          "text": "Да, некогда с тобой возиться. Идём!",
+          "nextNodeId": "blim_hurt_leave",
+          "isNegative": true,
+          "canBeForgivenOnEasy": false,
+          "moodDelta": 0,
+          "triggerChallengeId": "ChubikLeave"
+        }
+      ]
+    },
+    {
+      "id": "blim_gaze_warm",
+      "speaker": "Blim",
+      "text": "...Правда будешь смотреть? Тогда лови мои стрелки. Только не отворачивайся, ладно?",
+      "hint": "Нажимай WASD / стрелки, когда ноты доходят до верхнего ряда!",
+      "moodDelta": 0,
+      "nextNodeId": null,
+      "choices": []
+    },
+    {
+      "id": "blim_gaze_tense",
+      "speaker": "Blim",
+      "text": "Да не туда! Я же тебе показываю! Смотри, куда я смотрю - это так сложно?!",
+      "hint": "Нажимай WASD / стрелки, когда ноты доходят до верхнего ряда!",
+      "moodDelta": 0,
+      "nextNodeId": null,
+      "choices": []
+    },
+    {
+      "id": "blim_hurt_leave",
+      "speaker": "Blim",
+      "text": "Понятно. Ты такой же, как все. Счастливо оставаться.",
+      "hint": "Блим обиделся и уходит...",
+      "moodDelta": 0,
       "nextNodeId": null,
       "choices": []
     }
   ]
 }
-
