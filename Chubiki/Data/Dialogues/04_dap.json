@@ -5,8 +5,8 @@
     {
       "id": "dap_start",
       "speaker": "Dap",
-      "text": "Мне было интересно что там",
-      "hint": "Дап в радостном настроении на цветочной поляне - позови его к друзьям.",
+      "text": "Смотри-ка, какая тут красота! Мне было так интересно, что там дальше - вот я и засиделся.",
+      "hint": "Дап открытый и тёплый - позови его обратно к ребятам.",
       "moodDelta": 5,
       "nextNodeId": "dap_meadow",
       "choices": []
@@ -14,25 +14,32 @@
     {
       "id": "dap_meadow",
       "speaker": "Dap",
-      "text": "Я засмотрелся на эту цветочную поляну и совсем забыл про время! Тут так спокойно и тепло...",
-      "hint": "Раздели радость Дапа или сразу позови его обратно.",
+      "text": "Тут такие цветочки тёплые, тихие... Я совсем про время забыл!",
+      "hint": "Раздели радость Дапа или позови к друзьям.",
       "moodDelta": 0,
       "choices": [
         {
-          "text": "Вернись к друзьям, все уже заждались тебя",
+          "text": "Какие яркие цветочки! Кому-то собираешь?",
+          "nextNodeId": "dap_flowers_talk",
+          "isNegative": false,
+          "moodDelta": 10,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Красиво тут, но ребята уже заждались.",
           "nextNodeId": "dap_friendship",
           "persuadeNextNodeId": "dap_persuade",
           "persuadeMoodDelta": -12,
           "isNegative": false,
-          "moodDelta": 8,
+          "moodDelta": 10,
           "triggerChallengeId": null
         },
         {
-          "text": "Некогда сидеть в цветах, уходи обратно",
+          "text": "Некогда сидеть в цветах, уходим.",
           "nextNodeId": "dap_persuade",
           "gracefulNextNodeId": "dap_flowers_talk",
           "isNegative": true,
-          "moodDelta": -25,
+          "moodDelta": -20,
           "triggerChallengeId": null
         }
       ]
@@ -40,19 +47,19 @@
     {
       "id": "dap_flowers_talk",
       "speaker": "Dap",
-      "text": "Я хотел собрать букет для ребят! Смотри: синий для Плоба, розовый для Блима, подсолнух для Нано!",
-      "hint": "Дап - сердце компании, ему важно чувствовать, что все дружны.",
+      "text": "А я хотел ребятам букет собрать! Синий - Плобу, розовый - Блиму, а подсолнух - Нано!",
+      "hint": "Дап всегда думает о друзьях.",
       "moodDelta": 0,
       "choices": [
         {
-          "text": "Какая тёплая идея! Им точно очень понравится.",
+          "text": "Какая добрая идея! Им точно понравится!",
           "nextNodeId": "dap_friendship",
           "isNegative": false,
           "moodDelta": 10,
           "triggerChallengeId": null
         },
         {
-          "text": "Забудь про цветы, они только тормозят нас.",
+          "text": "Забудь про цветочки. Только время тратим.",
           "nextNodeId": "dap_persuade",
           "isNegative": true,
           "canBeForgivenOnEasy": false,
@@ -64,19 +71,19 @@
     {
       "id": "dap_friendship",
       "speaker": "Dap",
-      "text": "А как там остальные? Плоб, Блим и Нано не потерялись? Я так хочу, чтобы мы снова все были вместе!",
-      "hint": "Успокой Дапа - он очень переживает за друзей.",
+      "text": "А как там ребята? Плоб, Блим и Нано не потерялись? Без всех вместе как-то совсем не то!",
+      "hint": "Дапу важно, что о друзьях тоже помнят.",
       "moodDelta": 0,
       "choices": [
         {
-          "text": "Мы соберём всех на подиуме - без тебя никак!",
+          "text": "Мы всех соберём вместе - без тебя никак!",
           "nextNodeId": "dap_hills_warn",
           "isNegative": false,
-          "moodDelta": 8,
+          "moodDelta": 10,
           "triggerChallengeId": null
         },
         {
-          "text": "Не до них сейчас, просто иди и не спрашивай.",
+          "text": "Не до них сейчас. Просто иди.",
           "nextNodeId": "dap_offended",
           "isNegative": true,
           "canBeForgivenOnEasy": false,
@@ -88,20 +95,20 @@
     {
       "id": "dap_hills_warn",
       "speaker": "Dap",
-      "text": "Ура! Только когда я волнуюсь от радости, вокруг вылезают холмы... Нажми [E], чтобы их опустить!",
-      "hint": "Холмы остаются на карте - обходи их или опускай на [E].",
+      "text": "Ура! Только когда я радуюсь, вокруг сами холмики вылезают... Поможешь их опустить на [E]?",
+      "hint": "Холмы растут всю дорогу - обходи или опускай их на [E].",
       "moodDelta": 0,
       "choices": [
         {
-          "text": "Конечно! Мы пройдём всё вместе - пойдём к регистрации!",
+          "text": "Конечно! Мы всё пройдём вместе, побежали!",
           "nextNodeId": "dap_together",
           "isNegative": false,
-          "moodDelta": 8,
+          "moodDelta": 10,
           "triggerChallengeId": "DapHills"
         },
         {
           "text": "Сам разбирайся со своими холмами.",
-          "nextNodeId": "dap_persuade",
+          "nextNodeId": "dap_offended",
           "isNegative": true,
           "canBeForgivenOnEasy": false,
           "moodDelta": -25,
@@ -110,30 +117,21 @@
       ]
     },
     {
-      "id": "dap_together",
-      "speaker": "Dap",
-      "text": "Вместе мы справимся!",
-      "hint": "Веди Дапа к друзьям - холмы опускаются на [E].",
-      "moodDelta": 0,
-      "nextNodeId": null,
-      "choices": []
-    },
-    {
       "id": "dap_persuade",
       "speaker": "Dap",
-      "text": "Но тут так много цветов... а вдруг друзья на меня злятся?",
-      "hint": "Подбодри Дапа - он очень переживает за друзей.",
+      "text": "Но тут так хорошо... А вдруг ребята на меня сердитые?",
+      "hint": "Подбодри Дапа - он боится расстроить друзей.",
       "moodDelta": 0,
       "choices": [
         {
-          "text": "Никто не злится, без тебя никак! Пойдём вместе.",
+          "text": "Никто не сердится! Все тебя очень ждут.",
           "nextNodeId": "dap_hills_warn",
           "isNegative": false,
-          "moodDelta": 8,
+          "moodDelta": 10,
           "triggerChallengeId": null
         },
         {
-          "text": "Они злятся, потому что ты всё испортил.",
+          "text": "Сердятся. Потому что ты всё испортил.",
           "nextNodeId": "dap_offended",
           "isNegative": true,
           "canBeForgivenOnEasy": false,
@@ -145,26 +143,44 @@
     {
       "id": "dap_offended",
       "speaker": "Dap",
-      "text": "Правда?.. Я не хотел никому мешать... Может, мне вообще лучше остаться здесь одному?",
-      "hint": "Дапа легко ранить - поддержи его или доведёшь до слёз.",
+      "text": "Эй... так про ребят и про меня нельзя. Может, мне лучше остаться в цветочках одному?",
+      "hint": "Поддержи Дапа, иначе он уйдёт.",
       "moodDelta": 0,
       "choices": [
         {
-          "text": "Нет, я пошутил! Пойдём к друзьям вместе!",
+          "text": "Нет, я погорячился! Побежали к ребятам вместе!",
           "nextNodeId": "dap_together",
           "isNegative": false,
           "moodDelta": 10,
           "triggerChallengeId": "DapHills"
         },
         {
-          "text": "Да, сиди тут один, раз такой бестолковый.",
-          "nextNodeId": null,
+          "text": "Да, оставайся один, раз такой.",
+          "nextNodeId": "dap_hurt_leave",
           "isNegative": true,
           "canBeForgivenOnEasy": false,
-          "moodDelta": -35,
-          "triggerChallengeId": null
+          "moodDelta": 0,
+          "triggerChallengeId": "ChubikLeave"
         }
       ]
+    },
+    {
+      "id": "dap_together",
+      "speaker": "Dap",
+      "text": "Ой, ещё один холмик вырос! Ничего страшного - вместе мы справимся!",
+      "hint": "Веди Дапа к друзьям - холмики опускаются на [E].",
+      "moodDelta": 0,
+      "nextNodeId": null,
+      "choices": []
+    },
+    {
+      "id": "dap_hurt_leave",
+      "speaker": "Dap",
+      "text": "...Ладно. Я думал, мы все вместе. Посижу здесь, пока меня не позовут ребята.",
+      "hint": "Дап обиделся и уходит...",
+      "moodDelta": 0,
+      "nextNodeId": null,
+      "choices": []
     }
   ]
 }

@@ -64,7 +64,12 @@ namespace Chubiki.UnityBridge
             new(0.25f, 0.92f, 0.35f, 1f), new(1.00f, 0.42f, 0.18f, 1f)
         };
         private static readonly Color FnfReceptorBaseColor = new(0.55f, 0.55f, 0.62f, 0.65f);
-        private static readonly string[] BlimLines = { "Смотри туда!", "Я же тебе показываю!", "Смотри куда я смотрю!" };
+        private static readonly string[] BlimLines =
+        {
+            "Да не туда! Смотри, куда я смотрю!",
+            "Я же тебе показываю - это так сложно?!",
+            "Смотри туда! Я вообще-то здесь!"
+        };
 
         // 3. Нано: сопровождение или догонялки со стрелкой-трекером
         private bool _nanoActive, _nanoRunningAway, _nanoHasEscaped, _nanoWaitHintShown;
@@ -511,7 +516,7 @@ namespace Chubiki.UnityBridge
             {
                 storyController.SetChallengeFocusHud(true, false);
                 storyController.ShowQuestStatus(startWithRunAway
-                    ? "Нано убегает! Догони его по стрелке!"
+                    ? "Нано: «Эй, ты чего там ползёшь? Догоняй!» - беги по стрелке!"
                     : "Иди рядом с Нано до точки сбора у регистрации!");
             }
         }
@@ -540,7 +545,7 @@ namespace Chubiki.UnityBridge
                 if (Mathf.Abs(nanoPos.x) > 17f || Mathf.Abs(nanoPos.y) > 17f)
                     fleeDir = (fleeDir * 0.45f + (-((Vector2)nanoPos)).normalized * 0.55f).normalized;
 
-                _nanoVel = Vector2.Lerp(_nanoVel, fleeDir * 4.6f, 1f - Mathf.Exp(-8f * dt));
+                _nanoVel = Vector2.Lerp(_nanoVel, fleeDir * 5.2f, 1f - Mathf.Exp(-11f * dt));
                 Vector3 nextPos = ClampToArena(nanoPos + (Vector3)(_nanoVel * dt), 19.5f, nanoPos.z);
                 nanoNpc.transform.position = nextPos;
 
@@ -571,15 +576,15 @@ namespace Chubiki.UnityBridge
             {
                 _nanoWaitHintShown = false;
                 Vector2 toSpot = (Vector2)(spotPos - nanoPos);
-                if (toSpot.sqrMagnitude > 0.001f) targetVel = toSpot.normalized * 3.6f;
+                if (toSpot.sqrMagnitude > 0.001f) targetVel = toSpot.normalized * 5.2f;
             }
             else if (!_nanoWaitHintShown)
             {
                 _nanoWaitHintShown = true;
-                storyController.ShowQuestStatus("Нано ждёт тебя рядом — иди вместе с ним к регистрации!");
+                storyController.ShowQuestStatus("Нано: «Ладно-ладно, держись рядом, а то без меня заблудишься!»");
             }
 
-            _nanoVel = Vector2.Lerp(_nanoVel, targetVel, 1f - Mathf.Exp(-8f * dt));
+            _nanoVel = Vector2.Lerp(_nanoVel, targetVel, 1f - Mathf.Exp(-11f * dt));
             if (_nanoVel.sqrMagnitude > 0.0004f) nanoNpc.transform.position = nanoPos + (Vector3)(_nanoVel * dt);
         }
 

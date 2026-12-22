@@ -98,10 +98,14 @@ namespace Chubiki.Systems
             {
                 c.IsFound = false;
                 c.IsOffended = false;
-                // Дап — самый позитивный герой, стартует на +10 выше базового настроения
-                c.Mood = c.Name.Equals("Dap", StringComparison.OrdinalIgnoreCase)
-                    ? Math.Min(MoodSystem.MaxMood, Difficulty.InitialMood + 10)
-                    : Difficulty.InitialMood;
+                // Персональный старт (нигде в UI не раскрывается): Плоб самый стойкий, Дап самый позитивный
+                c.Mood = c.Name.ToLowerInvariant() switch
+                {
+                    "plob" => Math.Min(MoodSystem.MaxMood, Difficulty.InitialMood + 15),
+                    "dap" => Math.Min(MoodSystem.MaxMood, Difficulty.InitialMood + 10),
+                    "blim" => Math.Max(20, Difficulty.InitialMood - 5),
+                    _ => Difficulty.InitialMood
+                };
             }
 
             RecalculateAverageMood();
@@ -160,6 +164,19 @@ namespace Chubiki.Systems
             OnMoodChanged?.Invoke(DisplayedMood, GetDisplayedMoodLabel());
             if (IsDefeat) OnDefeat?.Invoke(GetDefeatReason() ?? "Поражение.");
             return appliedDelta;
+        }
+
+        /// <summary>Принудительно переводит Чубика в состояние обиды (например, уход Плоба по сюжетной ветке).</summary>
+        public void ForceOffendCharacter(CharacterRole chubik)
+        {
+            if (chubik is null || chubik.IsOffended || chubik.IsFound) return;
+            chubik.Mood = MoodSystem.MinMood;
+            chubik.IsOffended = true;
+            OnCharacterMoodChanged?.Invoke(chubik, chubik.Mood, MoodSystem.GetMoodLabel(chubik.Mood));
+            OnChubikOffended?.Invoke(chubik);
+            RecalculateAverageMood();
+            OnMoodChanged?.Invoke(DisplayedMood, GetDisplayedMoodLabel());
+            if (IsDefeat) OnDefeat?.Invoke(GetDefeatReason() ?? "Поражение.");
         }
 
         public string GetCurrentMoodLabel() => MoodSystem.GetMoodLabel(Player.Mood);

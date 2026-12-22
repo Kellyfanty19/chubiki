@@ -45,6 +45,8 @@ namespace Chubiki.UnityBridge
         [SerializeField] private TMP_Text? choiceButton0Text;
         [SerializeField] private Button? choiceButton1;
         [SerializeField] private TMP_Text? choiceButton1Text;
+        [SerializeField] private Button? choiceButton2;
+        [SerializeField] private TMP_Text? choiceButton2Text;
 
         [Header("Session Settings")]
         [SerializeField] private string defaultPlayerName = "Игрок";
@@ -58,7 +60,7 @@ namespace Chubiki.UnityBridge
 
         private CharacterRole? _activeCharacter;
         private ChubikNPC2D? _activeNpc;
-        private bool _isQuickLineMode, _waitingForLinearAdvance, _challengeMovementLocked, _isPlayingFinaleOutro, _inFinaleRange;
+        private bool _isQuickLineMode, _waitingForLinearAdvance, _challengeMovementLocked, _isPlayingFinaleOutro, _inFinaleRange, _isHelperDialogueMode;
         private GameObject? _finaleBeaconGo;
         private int _dialogueClosedFrame = -1, _dialogueOpenedFrame = -1, _selectedChoiceIndex, _activeChoiceCount;
         private Vector3 _playerSpawnPosition = new Vector3(4.5f, -13.5f, 0f);
@@ -87,8 +89,19 @@ namespace Chubiki.UnityBridge
             if (Engine.SqliteStore is not null)
                 Debug.Log($"[SQL] База данных ({(Engine.SqliteStore.IsSqliteActive ? "SQLite активна" : "резерв records.txt")}): {sqliteDbPath}");
 
+            if (choiceButton2 == null && dialogueBoxPanel != null)
+            {
+                Transform? b2 = dialogueBoxPanel.transform.Find("ChoiceBtn_2");
+                if (b2 != null)
+                {
+                    choiceButton2 = b2.GetComponent<Button>();
+                    Transform? l2 = b2.Find("Label");
+                    if (l2 != null) choiceButton2Text = l2.GetComponent<TMP_Text>();
+                }
+            }
             if (choiceButton0 != null) choiceButton0.onClick.AddListener(() => SelectChoice(0));
             if (choiceButton1 != null) choiceButton1.onClick.AddListener(() => SelectChoice(1));
+            if (choiceButton2 != null) choiceButton2.onClick.AddListener(() => SelectChoice(2));
 
             if (challengeController == null) challengeController = FindAnyObjectByType<ChubikChallenge2D>();
             if (cameraFollow == null) cameraFollow = FindAnyObjectByType<CameraFollow2D>();
@@ -171,14 +184,16 @@ namespace Chubiki.UnityBridge
                 }
                 else if (_activeChoiceCount > 0)
                 {
-                    if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W))
+                    if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W) ||
+                        Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A))
                     {
                         _selectedChoiceIndex = (_selectedChoiceIndex - 1 + _activeChoiceCount) % _activeChoiceCount;
                         HighlightSelectedChoice();
                         if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayUiHover();
                         return;
                     }
-                    if (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S))
+                    if (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S) ||
+                        Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D))
                     {
                         _selectedChoiceIndex = (_selectedChoiceIndex + 1) % _activeChoiceCount;
                         HighlightSelectedChoice();
@@ -446,8 +461,35 @@ namespace Chubiki.UnityBridge
             IsDialogueOpen = true;
             _dialogueOpenedFrame = Time.frameCount;
             _isQuickLineMode = false;
+            _isHelperDialogueMode = false;
             SetMovementLocked(true);
             DisplayNode(Engine.DialogueManager.LoadScene(sceneFileName));
+        }
+
+        /// <summary>Открывает вспомогательный мини-диалог (например, подсказку Плоба о цветах друзей) без повторной активации квеста.</summary>
+        public void StartNpcHelperScene(ChubikNPC2D npc, string sceneFileName)
+        {
+            if (Engine is null || IsDialogueOpen || npc == null) return;
+            CharacterRole? role = Engine.GetChubikByName(npc.ChubikId);
+            if (role is null) return;
+
+            _activeNpc = npc;
+            _activeCharacter = role;
+            Engine.SetActiveChubik(role);
+            IsDialogueOpen = true;
+            _dialogueOpenedFrame = Time.frameCount;
+            _isQuickLineMode = false;
+            _isHelperDialogueMode = true;
+            SetMovementLocked(true);
+            DisplayNode(Engine.DialogueManager.LoadScene(sceneFileName));
+        }
+
+        /// <summary>Запускает сюжетный уход Чубика с карты после обиды в диалоге.</summary>
+        public void OffendChubik(ChubikNPC2D npc)
+        {
+            if (Engine is null || npc == null) return;
+            CharacterRole? role = Engine.GetChubikByName(npc.ChubikId);
+            if (role is not null) Engine.ForceOffendCharacter(role);
         }
 
         public void AdvanceLinearNode()
@@ -538,11 +580,14 @@ namespace Chubiki.UnityBridge
             if (node.HasChoices)
             {
                 _waitingForLinearAdvance = false;
-                _activeChoiceCount = Mathf.Min(node.Choices.Count, 2);
+                _activeChoiceCount = Mathf.Min(node.Choices.Count, 3);
                 _selectedChoiceIndex = 0;
-                if (dialogueNextHintText != null) dialogueNextHintText.text = "↑/↓ выбор · Enter подтвердить";
+                if (dialogueNextHintText != null)
+                    dialogueNextHintText.text = _activeChoiceCount == 3 ? "←/→ выбор · Enter подтвердить" : "↑/↓ выбор · Enter подтвердить";
                 SetupChoiceButton(choiceButton0, choiceButton0Text, node.Choices, 0);
                 SetupChoiceButton(choiceButton1, choiceButton1Text, node.Choices, 1);
+                SetupChoiceButton(choiceButton2, choiceButton2Text, node.Choices, 2);
+                LayoutActiveChoiceButtons(_activeChoiceCount);
                 if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
                 HighlightSelectedChoice();
             }
@@ -551,7 +596,7 @@ namespace Chubiki.UnityBridge
                 _waitingForLinearAdvance = true;
                 _activeChoiceCount = 0;
                 if (dialogueNextHintText != null) dialogueNextHintText.text = "[E / Пробел] Далее";
-                SetChoiceButtonsVisible(false, false);
+                SetChoiceButtonsVisible(false, false, false);
             }
 
             if (flowchart != null)
@@ -584,7 +629,9 @@ namespace Chubiki.UnityBridge
         private void CloseCurrentDialogue(bool activateQuest = false)
         {
             FinishTyping();
-            if (activateQuest && _activeNpc != null) _activeNpc.ActivateQuest();
+            bool wasHelper = _isHelperDialogueMode;
+            _isHelperDialogueMode = false;
+            if (activateQuest && !wasHelper && _activeNpc != null) _activeNpc.ActivateQuest();
             _activeCharacter = null;
             _activeNpc = null;
             _waitingForLinearAdvance = false;
@@ -593,6 +640,8 @@ namespace Chubiki.UnityBridge
             _dialogueClosedFrame = Time.frameCount;
             IsDialogueOpen = false;
             SetDialogueBoxVisible(false);
+
+            if (wasHelper) Engine?.SetActiveChubik(null);
 
             if (_isPlayingFinaleOutro && _pendingVictoryRecord is not null)
             {
@@ -627,7 +676,12 @@ namespace Chubiki.UnityBridge
         private void UpdateTypewriter()
         {
             if (!IsDialogueOpen || !_isTyping || dialogueBodyText == null) return;
-            _typeProgress += Time.unscaledDeltaTime * TypeCharsPerSecond;
+            float speed = GetTypeCharsPerSecond(_currentSpeakerKey);
+            bool isPlob = _currentSpeakerKey.Equals("plob", StringComparison.OrdinalIgnoreCase) || _currentSpeakerKey.Equals("плоб", StringComparison.OrdinalIgnoreCase);
+            if (isPlob && _lastVisibleChars > 0 && _lastVisibleChars <= _currentTypingText.Length && _currentTypingText[_lastVisibleChars - 1] == '.')
+                speed *= 0.35f;
+
+            _typeProgress += Time.unscaledDeltaTime * speed;
             int visible = Mathf.Min(_typeTotalChars, Mathf.FloorToInt(_typeProgress));
             if (visible == _lastVisibleChars) return;
 
@@ -639,6 +693,14 @@ namespace Chubiki.UnityBridge
             }
             if (visible >= _typeTotalChars) FinishTyping();
         }
+
+        /// <summary>Темп печати реплики: Плоб говорит медленно и с паузами, Нано - быстро и бойко.</summary>
+        private static float GetTypeCharsPerSecond(string speaker) => speaker.ToLowerInvariant() switch
+        {
+            "plob" or "плоб" => 22f,
+            "nano" or "нано" => 74f,
+            _ => TypeCharsPerSecond
+        };
 
         private void StartTypewriter(string text)
         {
@@ -690,7 +752,7 @@ namespace Chubiki.UnityBridge
             _activeCharacter = null;
             _activeNpc = null;
             _pendingVictoryRecord = null;
-            _isQuickLineMode = _waitingForLinearAdvance = _challengeMovementLocked = false;
+            _isQuickLineMode = _waitingForLinearAdvance = _challengeMovementLocked = _isHelperDialogueMode = false;
             _activeChoiceCount = 0;
             _selectedChoiceIndex = 0;
             IsReadyForFinale = _isPlayingFinaleOutro = _inFinaleRange = IsDialogueOpen = false;
@@ -806,10 +868,41 @@ namespace Chubiki.UnityBridge
             if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(visible);
         }
 
-        private void SetChoiceButtonsVisible(bool show0, bool show1)
+        private void SetChoiceButtonsVisible(bool show0, bool show1, bool show2 = false)
         {
             if (choiceButton0 != null) choiceButton0.gameObject.SetActive(show0);
             if (choiceButton1 != null) choiceButton1.gameObject.SetActive(show1);
+            if (choiceButton2 != null) choiceButton2.gameObject.SetActive(show2);
+        }
+
+        private void LayoutActiveChoiceButtons(int count)
+        {
+            if (count == 3 && choiceButton0 != null && choiceButton1 != null && choiceButton2 != null)
+            {
+                RectTransform? r0 = choiceButton0.GetComponent<RectTransform>();
+                RectTransform? r1 = choiceButton1.GetComponent<RectTransform>();
+                RectTransform? r2 = choiceButton2.GetComponent<RectTransform>();
+                if (r0 == null || r1 == null || r2 == null) return;
+
+                const float gap = 28f, rowY = 48f;
+                float totalW = r0.sizeDelta.x + r1.sizeDelta.x + r2.sizeDelta.x + gap * 2f;
+                float x = -totalW * 0.5f;
+                r0.anchoredPosition = new Vector2(x + r0.sizeDelta.x * 0.5f, rowY); x += r0.sizeDelta.x + gap;
+                r1.anchoredPosition = new Vector2(x + r1.sizeDelta.x * 0.5f, rowY); x += r1.sizeDelta.x + gap;
+                r2.anchoredPosition = new Vector2(x + r2.sizeDelta.x * 0.5f, rowY);
+                return;
+            }
+
+            if (choiceButton0 != null)
+            {
+                var r0 = choiceButton0.GetComponent<RectTransform>();
+                if (r0 != null) r0.anchoredPosition = new Vector2(0f, count == 1 ? 52f : 92f);
+            }
+            if (choiceButton1 != null)
+            {
+                var r1 = choiceButton1.GetComponent<RectTransform>();
+                if (r1 != null) r1.anchoredPosition = new Vector2(0f, 22f);
+            }
         }
 
         private static void SetupChoiceButton(Button? btn, TMP_Text? label, List<DialogueChoice> choices, int index)
@@ -833,6 +926,7 @@ namespace Chubiki.UnityBridge
         {
             ApplyChoiceHighlight(choiceButton0, _selectedChoiceIndex == 0);
             ApplyChoiceHighlight(choiceButton1, _selectedChoiceIndex == 1);
+            ApplyChoiceHighlight(choiceButton2, _selectedChoiceIndex == 2);
         }
 
         private static void ApplyChoiceHighlight(Button? btn, bool selected)

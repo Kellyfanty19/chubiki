@@ -46,7 +46,7 @@ namespace Chubiki.UnityBridge
 
         public void SetSolidColliderEnabled(bool enabled) { if (solidBodyCollider != null) solidBodyCollider.enabled = enabled; }
 
-        private bool _playerInRange, _isMovingToRegistration, _isRunningOffMap, _pendingNanoRunAway, _plobWallPending;
+        private bool _playerInRange, _isMovingToRegistration, _isRunningOffMap, _pendingNanoRunAway, _plobWallPending, _plobFollowingPlayer, _leaveAfterDialoguePending;
         private Vector3 _runOffDir = Vector3.right, _returnVelocity, _initialPosition, _initialScale = Vector3.one;
         private float _runOffSpeed;
         private ChubikAnimator2D? _animator;
@@ -72,7 +72,9 @@ namespace Chubiki.UnityBridge
             if (_isRunningOffMap)
             {
                 float dt = Mathf.Min(Time.deltaTime, 0.05f);
-                _runOffSpeed = Mathf.MoveTowards(_runOffSpeed, 10f, 18f * dt);
+                float maxSpeed = IsId("Plob") ? 5.5f : IsId("Nano") ? 14f : 10f;
+                float accel = IsId("Plob") ? 9f : IsId("Nano") ? 28f : 18f;
+                _runOffSpeed = Mathf.MoveTowards(_runOffSpeed, maxSpeed, accel * dt);
                 transform.position += _runOffDir * (_runOffSpeed * dt);
                 if (transform.position.magnitude > 28f) { _isRunningOffMap = false; gameObject.SetActive(false); }
                 return;
@@ -101,12 +103,30 @@ namespace Chubiki.UnityBridge
                 HandlePlayerInteraction();
             }
 
+            // Если Плоб идёт вместе с игроком, он медленно и верно держится позади
+            if (CurrentQuestState == QuestState.Active && _plobFollowingPlayer && !_isMovingToRegistration && playerTransform != null &&
+                (storyController == null || !storyController.IsDialogueOpen))
+            {
+                float dist = Vector2.Distance(transform.position, playerTransform.position);
+                if (dist > 2.6f)
+                {
+                    float dt = Mathf.Min(Time.deltaTime, 0.05f);
+                    Vector3 target = new(playerTransform.position.x, playerTransform.position.y, transform.position.z);
+                    transform.position = Vector3.SmoothDamp(transform.position, target, ref _returnVelocity, 0.55f, returnSpeed, dt);
+                }
+                else
+                {
+                    _returnVelocity = Vector3.zero;
+                }
+            }
+
             // Плавный возврат к месту на подиуме регистрации
             if (_isMovingToRegistration && registrationSpot != null)
             {
                 float dt = Mathf.Min(Time.deltaTime, 0.05f);
                 Vector3 target = new(registrationSpot.position.x, registrationSpot.position.y, transform.position.z);
-                transform.position = Vector3.SmoothDamp(transform.position, target, ref _returnVelocity, 0.35f, returnSpeed, dt);
+                float smoothTime = IsId("Plob") ? 0.55f : IsId("Nano") ? 0.18f : 0.35f;
+                transform.position = Vector3.SmoothDamp(transform.position, target, ref _returnVelocity, smoothTime, returnSpeed, dt);
 
                 if (Vector2.Distance(transform.position, target) < 0.05f)
                 {
@@ -159,7 +179,7 @@ namespace Chubiki.UnityBridge
                             if (challengeController != null) challengeController.ClearPlobWall();
                             CompleteQuest();
                         }
-                        else storyController.ShowQuickDialogueLine(displayName, "Бабочка где-то на карте (часто сидит на цветочках)... поймай её на [E] и принеси сюда!");
+                        else storyController.StartNpcHelperScene(this, "01_plob_help.json");
                     }
                     else if (challengeController != null)
                     {
@@ -185,6 +205,13 @@ namespace Chubiki.UnityBridge
         {
             if (CurrentQuestState != QuestState.NotStarted) return;
 
+            if (_leaveAfterDialoguePending)
+            {
+                _leaveAfterDialoguePending = false;
+                if (storyController != null) storyController.OffendChubik(this);
+                return;
+            }
+
             if (IsId("Plob") && _plobWallPending)
             {
                 _plobWallPending = false;
@@ -197,9 +224,12 @@ namespace Chubiki.UnityBridge
 
             if (IsId("Plob") && storyController != null)
             {
+                if (_plobFollowingPlayer) SetSolidColliderEnabled(false);
                 storyController.ShowQuestStatus(butterflyItem != null && butterflyItem.IsPickedUp
                     ? "Бабочка уже с тобой! Нажми [E] рядом с Плобом, чтобы показать её ему!"
-                    : "Найди бабочку на карте (она любит сидеть на цветочках!) и принеси её Плобу!");
+                    : _plobFollowingPlayer
+                        ? "Плоб идёт за тобой! Найди бабочку или нажми [E] на Плобе, чтобы спросить цвет друзей."
+                        : "Плоб ждёт здесь! Найди бабочку или нажми [E] на Плобе, чтобы спросить цвет друзей.");
             }
             else if (IsId("Blim") && challengeController != null) challengeController.StartBlimGazeChallenge();
             else if (IsId("Nano") && challengeController != null) { challengeController.StartNanoEscortChallenge(_pendingNanoRunAway); _pendingNanoRunAway = false; }
@@ -221,7 +251,7 @@ namespace Chubiki.UnityBridge
         {
             if (CurrentQuestState == QuestState.Completed) return;
             CurrentQuestState = QuestState.Completed;
-            _playerInRange = false;
+            _playerInRange = _plobFollowingPlayer = _leaveAfterDialoguePending = false;
             Debug.Log($"[Quest] {displayName}: Active -> Completed ({questTitle})");
 
             if (_animator != null) { _animator.SetMoodVisual(true); _animator.PlayHappyPop(); }
@@ -247,7 +277,7 @@ namespace Chubiki.UnityBridge
         public void MarkOffended()
         {
             CurrentQuestState = QuestState.Offended;
-            IsReturned = _isMovingToRegistration = _playerInRange = _pendingNanoRunAway = _plobWallPending = false;
+            IsReturned = _isMovingToRegistration = _playerInRange = _pendingNanoRunAway = _plobWallPending = _plobFollowingPlayer = _leaveAfterDialoguePending = false;
             _returnVelocity = Vector3.zero; _runOffSpeed = 0f;
             SetSolidColliderEnabled(false);
             if (_animator != null) { _animator.SetMoodVisual(false); _animator.PlayHurtShiver(); }
@@ -272,7 +302,7 @@ namespace Chubiki.UnityBridge
             transform.position = _initialPosition;
             transform.localScale = _initialScale;
             CurrentQuestState = QuestState.NotStarted;
-            IsReturned = _isMovingToRegistration = _isRunningOffMap = _playerInRange = _pendingNanoRunAway = _plobWallPending = false;
+            IsReturned = _isMovingToRegistration = _isRunningOffMap = _playerInRange = _pendingNanoRunAway = _plobWallPending = _plobFollowingPlayer = _leaveAfterDialoguePending = false;
             _returnVelocity = Vector3.zero; _runOffSpeed = 0f;
             SetSolidColliderEnabled(true);
             if (_animator != null) _animator.ResetVisuals();
@@ -284,15 +314,20 @@ namespace Chubiki.UnityBridge
         {
             switch (challengeId)
             {
-                case "PlobWall": _plobWallPending = true; onCompleted?.Invoke(true, 0); return;
-                case "PlobCancelWall": _plobWallPending = false; onCompleted?.Invoke(true, 0); return;
-                case "NanoRunAway": _pendingNanoRunAway = true; onCompleted?.Invoke(true, 0); return;
-                case "NanoEscort": _pendingNanoRunAway = false; onCompleted?.Invoke(true, 0); return;
+                case "PlobWall": _plobWallPending = true; _leaveAfterDialoguePending = false; onCompleted?.Invoke(true, 0); return;
+                case "PlobCancelWall": _plobWallPending = false; _plobFollowingPlayer = false; _leaveAfterDialoguePending = false; onCompleted?.Invoke(true, 0); return;
+                case "PlobFollow": _plobWallPending = false; _plobFollowingPlayer = true; _leaveAfterDialoguePending = false; onCompleted?.Invoke(true, 0); return;
+                case "PlobLeave":
+                case "ChubikLeave": _leaveAfterDialoguePending = true; _plobWallPending = false; _plobFollowingPlayer = false; ReactToMoodChoice(false); onCompleted?.Invoke(true, 0); return;
+                case "NanoRunAway": _pendingNanoRunAway = true; _leaveAfterDialoguePending = false; onCompleted?.Invoke(true, 0); return;
+                case "NanoEscort": _pendingNanoRunAway = false; _leaveAfterDialoguePending = false; onCompleted?.Invoke(true, 0); return;
+                case "BlimGaze":
+                case "DapHills": _leaveAfterDialoguePending = false; break;
             }
 
             if (indicatorArrow != null && challengeId is "BlimGaze" or "NanoEscort") indicatorArrow.SetActive(true);
             if (challengePrefab != null && challengeId is "PlobWall" or "DapHills") Instantiate(challengePrefab, transform.position, Quaternion.identity);
-            onCompleted?.Invoke(true, 5);
+            onCompleted?.Invoke(true, 0);
         }
 
         private bool IsId(string id) => chubikId.Equals(id, StringComparison.OrdinalIgnoreCase);

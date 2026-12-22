@@ -1,0 +1,64 @@
+{
+  "sceneId": "plob_help_scene",
+  "startNodeId": "plob_help_start",
+  "nodes": [
+    {
+      "id": "plob_help_start",
+      "speaker": "Plob",
+      "text": "Тебе подсказать, как выглядит...?",
+      "hint": "Выбери Чубика, чтобы узнать его цвет на мини-карте.",
+      "moodDelta": 0,
+      "choices": [
+        {
+          "text": "Дап",
+          "nextNodeId": "plob_help_dap",
+          "isNegative": false,
+          "moodDelta": 0,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Нано",
+          "nextNodeId": "plob_help_nano",
+          "isNegative": false,
+          "moodDelta": 0,
+          "triggerChallengeId": null
+        },
+        {
+          "text": "Блим",
+          "nextNodeId": "plob_help_blim",
+          "isNegative": false,
+          "moodDelta": 0,
+          "triggerChallengeId": null
+        }
+      ]
+    },
+    {
+      "id": "plob_help_dap",
+      "speaker": "Plob",
+      "text": "Дап оранжевый - на мини-карте он оранжевая точка. Сидит на поляне цветов. Бабочка могла улететь туда.",
+      "hint": "Ищи оранжевую точку на мини-карте.",
+      "moodDelta": 0,
+      "nextNodeId": null,
+      "choices": []
+    },
+    {
+      "id": "plob_help_nano",
+      "speaker": "Plob",
+      "text": "Нано жёлтый - на мини-карте он жёлтая точка. Самый быстрый, вечно убегает далеко.",
+      "hint": "Ищи жёлтую точку на мини-карте.",
+      "moodDelta": 0,
+      "nextNodeId": null,
+      "choices": []
+    },
+    {
+      "id": "plob_help_blim",
+      "speaker": "Plob",
+      "text": "Блим розовый - на мини-карте он розовая точка. Если его не слушать - сразу обижается.",
+      "hint": "Ищи розовую точку на мини-карте.",
+      "moodDelta": 0,
+      "nextNodeId": null,
+      "choices": []
+    }
+  ]
+}
+

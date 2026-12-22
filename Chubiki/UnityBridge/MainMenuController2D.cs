@@ -289,11 +289,13 @@ namespace Chubiki.UnityBridge
         {
             float ct = Mathf.Clamp01(t);
             float eased = ct * ct * (3f - 2f * ct);
-            float nt = Mathf.Clamp01(t * 1.25f);
+            float pt = Mathf.Pow(ct, 1.65f);
+            float plobEased = pt * pt * (3f - 2f * pt);
+            float nt = Mathf.Clamp01(t * 1.85f);
             float nanoEased = nt * nt * (3f - 2f * nt);
             Vector2 nanoOffset = new Vector2(nanoScatterOffset.x, Mathf.Max(nanoScatterOffset.y, 1650f));
 
-            if (plob != null) plob.anchoredPosition = Vector2.Lerp(_plobStart, _plobStart + plobScatterOffset, eased);
+            if (plob != null) plob.anchoredPosition = Vector2.Lerp(_plobStart, _plobStart + plobScatterOffset, plobEased);
             if (blim != null) blim.anchoredPosition = Vector2.Lerp(_blimStart, _blimStart + blimScatterOffset, eased);
             if (nano != null) nano.anchoredPosition = Vector2.Lerp(_nanoStart, _nanoStart + nanoOffset, nanoEased);
             if (dap != null) dap.anchoredPosition = Vector2.Lerp(_dapStart, _dapStart + dapScatterOffset, eased);

@@ -2289,10 +2289,10 @@ namespace Chubiki.UnityEditorTools
                 return;
             }
 
-            SetNpcCompletedReaction(npcRoot, "Plob_NPC", "Спасибо");
-            SetNpcCompletedReaction(npcRoot, "Blim_NPC", "Спасибо, что обратил на меня внимание");
-            SetNpcCompletedReaction(npcRoot, "Nano_NPC", "Я первый");
-            SetNpcCompletedReaction(npcRoot, "Dap_NPC", "Ура, я вернулся! Как же здорово снова быть со всеми!");
+            SetNpcCompletedReaction(npcRoot, "Plob_NPC", "...Она правда рядом была? Красивая. Спасибо. Пойдём назад, я встану на место.");
+            SetNpcCompletedReaction(npcRoot, "Blim_NPC", "...Ладно. Ты правда смотрел. Спасибо, что обратил на меня внимание. Идём уже.");
+            SetNpcCompletedReaction(npcRoot, "Nano_NPC", "Ха, я первый! Ладно-ладно, держись рядом, а то ты без меня точно заблудишься.");
+            SetNpcCompletedReaction(npcRoot, "Dap_NPC", "Ура, все уже в сборе! Как же здорово вернуться к ребятам!");
 
             EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
             EditorSceneManager.SaveOpenScenes();
@@ -2356,7 +2356,15 @@ namespace Chubiki.UnityEditorTools
                     Transform? tr = npcRoot.transform.Find(npcNames[i]);
                     if (tr != null) FitTightCharacterCollider(tr.gameObject, shrinkX: 0.76f, shrinkY: 0.68f, bottomBias: 0.08f);
                 }
-                SetNpcCompletedReaction(npcRoot, "Dap_NPC", "Ура, я вернулся! Как же здорово снова быть со всеми!");
+                SetNpcCompletedReaction(npcRoot, "Plob_NPC", "...Она правда рядом была? Красивая. Спасибо. Пойдём назад, я встану на место.");
+                SetNpcCompletedReaction(npcRoot, "Blim_NPC", "...Ладно. Ты правда смотрел. Спасибо, что обратил на меня внимание. Идём уже.");
+                SetNpcCompletedReaction(npcRoot, "Nano_NPC", "Ха, я первый! Ладно-ладно, держись рядом, а то ты без меня точно заблудишься.");
+                SetNpcCompletedReaction(npcRoot, "Dap_NPC", "Ура, все уже в сборе! Как же здорово вернуться к ребятам!");
+                // Индивидуальные скорости возврата на подиум: Плоб медленный, Нано самый быстрый
+                SetNpcReturnSpeed(npcRoot, "Plob_NPC", 2.2f);
+                SetNpcReturnSpeed(npcRoot, "Blim_NPC", 4.8f);
+                SetNpcReturnSpeed(npcRoot, "Dap_NPC", 5.0f);
+                SetNpcReturnSpeed(npcRoot, "Nano_NPC", 9.2f);
             }
             else
             {
@@ -2877,10 +2885,42 @@ namespace Chubiki.UnityEditorTools
                     }
                 }
 
+                // Создаём третью кнопку выбора (ChoiceBtn_2) для подсказок Плоба (Дап / Нано / Блим)
+                Transform? btn2Tr = boxTr.Find("ChoiceBtn_2");
+                if (btn2Tr == null)
+                {
+                    Transform? templateBtn = boxTr.Find("ChoiceBtn_1");
+                    if (templateBtn != null)
+                    {
+                        GameObject clone = Object.Instantiate(templateBtn.gameObject, boxTr);
+                        clone.name = "ChoiceBtn_2";
+                        Undo.RegisterCreatedObjectUndo(clone, "Create ChoiceBtn_2");
+                        btn2Tr = clone.transform;
+                    }
+                }
+
                 // Варианты ответа: выше по вертикали (60px), по горизонтали подгоняются под текст в StoryController
                 Sprite? choiceBorder = dialogBorderSprite != null ? dialogBorderSprite : borderSprite;
                 LayoutFixedChoiceButton(boxTr.Find("ChoiceBtn_0"), 92f, 152f, choiceFill, choiceHover, choicePress, choiceBorderWhite, Color.white, choiceBorder, dialogPanelSprite);
                 LayoutFixedChoiceButton(boxTr.Find("ChoiceBtn_1"), 22f, 82f, choiceFill, choiceHover, choicePress, choiceBorderWhite, Color.white, choiceBorder, dialogPanelSprite);
+                if (btn2Tr != null)
+                {
+                    LayoutFixedChoiceButton(btn2Tr, 48f, 108f, choiceFill, choiceHover, choicePress, choiceBorderWhite, Color.white, choiceBorder, dialogPanelSprite);
+                    btn2Tr.gameObject.SetActive(false);
+
+                    GameObject? gmForBtn2 = GameObject.Find("GameManager");
+                    StoryController? scForBtn2 = gmForBtn2 != null ? gmForBtn2.GetComponent<StoryController>() : null;
+                    Button? b2 = btn2Tr.GetComponent<Button>();
+                    TMP_Text? b2Lbl = btn2Tr.Find("Label")?.GetComponent<TMP_Text>();
+                    if (scForBtn2 != null && b2 != null)
+                    {
+                        var scBtnSo = new SerializedObject(scForBtn2);
+                        SetObjRef(scBtnSo, "choiceButton2", b2);
+                        if (b2Lbl != null) SetObjRef(scBtnSo, "choiceButton2Text", b2Lbl);
+                        scBtnSo.ApplyModifiedProperties();
+                        EditorUtility.SetDirty(scForBtn2);
+                    }
+                }
 
                 // Deterministic layer order inside DialogueBoxPanel
                 SetSiblingIfExists(boxTr.Find("BorderFrame"), 0);
@@ -2891,12 +2931,14 @@ namespace Chubiki.UnityEditorTools
                 SetSiblingIfExists(boxTr.Find("DialogueText"), 5);
                 SetSiblingIfExists(boxTr.Find("ChoiceBtn_0"), 6);
                 SetSiblingIfExists(boxTr.Find("ChoiceBtn_1"), 7);
+                SetSiblingIfExists(boxTr.Find("ChoiceBtn_2"), 8);
             }
 
             // 5e. Enlarge fonts, build centered scrollable 100-record table & apply rounded Nunito-SemiBold TMP font across the entire Canvas
             EnlargeSecondaryPanelFonts(canvasGo.transform);
             TMP_FontAsset? roundedFont = EnsureRoundedTmpFontAsset();
             BuildScrollableRecordsTable(canvasGo, borderSprite, roundedFont);
+            BuildOrganicRulesPanel(canvasGo, dialogPanelSprite, dialogBorderSprite, roundedFont);
             int fontUpdatedCount = 0;
             if (roundedFont != null)
             {
@@ -3411,24 +3453,215 @@ namespace Chubiki.UnityEditorTools
             }
         }
 
-        private static void EnlargeSecondaryPanelFonts(Transform canvasRoot)
+        /// <summary>
+        /// Собирает аккуратную органичную карточку правил игры (RulesPanel) в едином стиле проекта:
+        /// чёткая 9-slice рамка, светлая подложка для комфортного чтения, сбалансированные отступы и округлый шрифт.
+        /// </summary>
+        private static void BuildOrganicRulesPanel(
+            GameObject canvasGo,
+            Sprite? fillSprite,
+            Sprite? borderSprite,
+            TMP_FontAsset? roundedFont)
         {
-            Transform? rulesTitleTr = canvasRoot.Find("RulesPanel/TitleText");
-            if (rulesTitleTr != null)
+            Transform? rulesTr = canvasGo.transform.Find("RulesPanel");
+            if (rulesTr == null) return;
+
+            var bgImg = rulesTr.GetComponent<Image>();
+            if (bgImg != null)
             {
-                var rt = rulesTitleTr.GetComponent<RectTransform>();
-                if (rt != null) rt.sizeDelta = new Vector2(840f, 400f);
-                var tmp = rulesTitleTr.GetComponent<TMP_Text>();
-                if (tmp != null)
+                Undo.RecordObject(bgImg, "Style RulesPanel Backdrop");
+                bgImg.sprite = null;
+                bgImg.type = Image.Type.Simple;
+                bgImg.color = new Color(0.985f, 0.91f, 0.93f, 0.88f);
+                bgImg.raycastTarget = true;
+            }
+
+            // Убираем устаревшую карточку EndingCard, если осталась от прежних сборок
+            Transform? legacyCard = rulesTr.Find("EndingCard");
+            if (legacyCard != null) Undo.DestroyObjectImmediate(legacyCard.gameObject);
+
+            Color cardPink = new(0.925f, 0.431f, 0.498f, 0.98f);       // #EC6E7F
+            Color bodyCream = new(1.00f, 0.976f, 0.969f, 0.96f);       // #FFF9F7
+            Color whiteSoft = new(1.00f, 1.00f, 1.00f, 0.85f);
+            Color bodyText = new(0.149f, 0.122f, 0.169f, 1.0f);        // #261F2B
+            Color btnFill = new(0.839f, 0.329f, 0.408f, 1.0f);         // #D65468
+            Color btnHover = new(0.769f, 0.259f, 0.341f, 1.0f);        // #C44257
+            Color btnPress = new(0.682f, 0.204f, 0.282f, 1.0f);        // #AE3448
+            Color shadowColor = new(0.20f, 0.12f, 0.16f, 0.18f);
+
+            // 1. Центрированная розовая карточка 1140×740 с чёткой SDF-рамкой
+            GameObject cardGo = EnsureUiChild(rulesTr, "RulesCard", typeof(Image));
+            cardGo.transform.SetAsFirstSibling();
+            var cardRt = cardGo.GetComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.anchoredPosition = Vector2.zero;
+            cardRt.sizeDelta = new Vector2(1140f, 740f);
+
+            var cardImg = cardGo.GetComponent<Image>();
+            cardImg.sprite = fillSprite;
+            cardImg.type = fillSprite != null ? Image.Type.Sliced : Image.Type.Simple;
+            cardImg.pixelsPerUnitMultiplier = 1.0f;
+            cardImg.color = cardPink;
+            cardImg.raycastTarget = false;
+            EnsureSoftShadow(cardGo, shadowColor);
+
+            if (borderSprite != null)
+            {
+                EnsureBorderFrame(cardGo.transform, "BorderFrame", borderSprite, whiteSoft, Vector2.zero, Vector2.zero, 1.0f);
+            }
+
+            // 2. Заголовок «ПРАВИЛА ИГРЫ» (переносим существующий TitleText внутрь RulesCard)
+            Transform? titleTr = rulesTr.Find("TitleText");
+            if (titleTr == null) titleTr = cardGo.transform.Find("TitleText");
+            GameObject titleGo = titleTr != null ? titleTr.gameObject : EnsureUiChild(cardGo.transform, "TitleText", typeof(TextMeshProUGUI));
+            if (titleGo.transform.parent != cardGo.transform) titleGo.transform.SetParent(cardGo.transform, worldPositionStays: false);
+
+            var tRt = titleGo.GetComponent<RectTransform>();
+            tRt.anchorMin = new Vector2(0.5f, 0.5f);
+            tRt.anchorMax = new Vector2(0.5f, 0.5f);
+            tRt.pivot = new Vector2(0.5f, 0.5f);
+            tRt.anchoredPosition = new Vector2(0f, 314f);
+            tRt.sizeDelta = new Vector2(1020f, 54f);
+
+            var tTmp = titleGo.GetComponent<TMP_Text>();
+            if (tTmp != null)
+            {
+                Undo.RecordObject(tTmp, "Style RulesPanel TitleText");
+                tTmp.text = "ПРАВИЛА ИГРЫ";
+                tTmp.fontSize = 36f;
+                tTmp.enableAutoSizing = false;
+                tTmp.fontStyle = FontStyles.Bold;
+                tTmp.alignment = TextAlignmentOptions.Center;
+                tTmp.color = Color.white;
+                tTmp.raycastTarget = false;
+                if (roundedFont != null)
                 {
-                    Undo.RecordObject(tmp, "Enlarge RulesPanel font");
-                    tmp.fontSize = 26f;
-                    if (!tmp.text.Contains("[M]"))
+                    tTmp.font = roundedFont;
+                    if (roundedFont.material != null) tTmp.fontSharedMaterial = roundedFont.material;
+                }
+                EditorUtility.SetDirty(tTmp);
+            }
+
+            // 3. Декоративный разделитель под заголовком
+            GameObject divGo = EnsureUiChild(cardGo.transform, "RulesDivider", typeof(Image));
+            var divRt = divGo.GetComponent<RectTransform>();
+            divRt.anchorMin = new Vector2(0.5f, 0.5f);
+            divRt.anchorMax = new Vector2(0.5f, 0.5f);
+            divRt.pivot = new Vector2(0.5f, 0.5f);
+            divRt.anchoredPosition = new Vector2(0f, 276f);
+            divRt.sizeDelta = new Vector2(980f, 3f);
+
+            var divImg = divGo.GetComponent<Image>();
+            divImg.sprite = null;
+            divImg.color = new Color(1f, 1f, 1f, 0.45f);
+            divImg.raycastTarget = false;
+
+            // 4. Светлая подложка для удобного чтения текста без перегруза
+            GameObject bodyBoxGo = EnsureUiChild(cardGo.transform, "RulesBodyBox", typeof(Image));
+            var bodyBoxRt = bodyBoxGo.GetComponent<RectTransform>();
+            bodyBoxRt.anchorMin = new Vector2(0.5f, 0.5f);
+            bodyBoxRt.anchorMax = new Vector2(0.5f, 0.5f);
+            bodyBoxRt.pivot = new Vector2(0.5f, 0.5f);
+            bodyBoxRt.anchoredPosition = new Vector2(0f, 12f);
+            bodyBoxRt.sizeDelta = new Vector2(1020f, 494f);
+
+            var bodyBoxImg = bodyBoxGo.GetComponent<Image>();
+            bodyBoxImg.sprite = fillSprite;
+            bodyBoxImg.type = fillSprite != null ? Image.Type.Sliced : Image.Type.Simple;
+            bodyBoxImg.pixelsPerUnitMultiplier = 1.0f;
+            bodyBoxImg.color = bodyCream;
+            bodyBoxImg.raycastTarget = false;
+
+            // 5. Структурированный текст правил с ровными отступами и автосайзом
+            GameObject bodyTextGo = EnsureUiChild(bodyBoxGo.transform, "RulesBodyText", typeof(TextMeshProUGUI));
+            var btRt = bodyTextGo.GetComponent<RectTransform>();
+            btRt.anchorMin = Vector2.zero;
+            btRt.anchorMax = Vector2.one;
+            btRt.offsetMin = new Vector2(44f, 24f);
+            btRt.offsetMax = new Vector2(-44f, -24f);
+
+            var btTmp = bodyTextGo.GetComponent<TMP_Text>();
+            if (btTmp != null)
+            {
+                Undo.RecordObject(btTmp, "Style RulesBodyText");
+                btTmp.richText = true;
+                btTmp.text =
+                    "<color=#D64568><b>Цель игры</b></color>\n" +
+                    "• Найди и верни всех 4 Чубиков (Плоб, Блим, Нано, Дап) на серый подиум регистрации.\n" +
+                    "• В каждой новой игре Чубики и бабочка (часто на цветочках Дапа!) появляются в случайных местах.\n\n" +
+                    "<color=#D64568><b>Управление</b></color>\n" +
+                    "• <b>WASD / стрелки</b> - ходьба и стрелки в ритм-игре Блима.\n" +
+                    "• <b>[E]</b> - поговорить, поймать бабочку или опустить холм Дапа.\n" +
+                    "• <b>↑/↓ и Enter</b> - листать и выбирать ответы в диалоге.\n" +
+                    "• <b>[Пробел]</b> - далее в диалоге / пропустить интро.   <b>[M]</b> - звук.   <b>[Esc]</b> - пауза.\n\n" +
+                    "<color=#D64568><b>Настроение и концовки</b></color>\n" +
+                    "• Следи за цветной шкалой настроения справа сверху - от выбора ответов меняется реакция Чубиков.\n" +
+                    "• Если обидишь героя - он уйдёт. Концовка зависит от состава (4/4, 3/4, 2/4, 1/4 или 0/4).\n" +
+                    "• Рекорды сохраняются автоматически в SQLite (до 100 лучших попыток).";
+                btTmp.fontSize = 24f;
+                btTmp.enableAutoSizing = true;
+                btTmp.fontSizeMin = 19f;
+                btTmp.fontSizeMax = 24f;
+                btTmp.lineSpacing = 12f;
+                btTmp.paragraphSpacing = 10f;
+                btTmp.alignment = TextAlignmentOptions.TopLeft;
+                btTmp.textWrappingMode = TextWrappingModes.Normal;
+                btTmp.color = bodyText;
+                btTmp.raycastTarget = false;
+                if (roundedFont != null)
+                {
+                    btTmp.font = roundedFont;
+                    if (roundedFont.material != null) btTmp.fontSharedMaterial = roundedFont.material;
+                }
+                EditorUtility.SetDirty(btTmp);
+            }
+
+            // 6. Кнопка «Назад» аккуратно снизу карточки (зазор 29px от текстового блока)
+            Transform? backTr = rulesTr.Find("Btn_Back");
+            if (backTr == null) backTr = cardGo.transform.Find("Btn_Back");
+            if (backTr != null)
+            {
+                if (backTr.parent != cardGo.transform) backTr.SetParent(cardGo.transform, worldPositionStays: false);
+                var bRt = backTr.GetComponent<RectTransform>();
+                bRt.anchorMin = new Vector2(0.5f, 0.5f);
+                bRt.anchorMax = new Vector2(0.5f, 0.5f);
+                bRt.pivot = new Vector2(0.5f, 0.5f);
+                bRt.anchoredPosition = new Vector2(0f, -296f);
+                bRt.sizeDelta = new Vector2(280f, 64f);
+
+                StyleDialogueChoiceButton(backTr, btnFill, btnHover, btnPress, whiteSoft, Color.white, borderSprite, fillSprite);
+
+                TMP_Text? lbl = backTr.GetComponentInChildren<TMP_Text>(includeInactive: true);
+                if (lbl != null)
+                {
+                    Undo.RecordObject(lbl, "Style RulesPanel Back Button");
+                    lbl.text = "Назад";
+                    lbl.fontSize = 26f;
+                    lbl.enableAutoSizing = false;
+                    lbl.fontStyle = FontStyles.Bold;
+                    lbl.alignment = TextAlignmentOptions.Center;
+                    lbl.color = Color.white;
+                    if (roundedFont != null)
                     {
-                        tmp.text += "\n• [M] — включить/выключить звук.";
+                        lbl.font = roundedFont;
+                        if (roundedFont.material != null) lbl.fontSharedMaterial = roundedFont.material;
                     }
+                    EditorUtility.SetDirty(lbl);
                 }
             }
+
+            // Гарантированный порядок слоёв внутри RulesCard
+            SetSiblingIfExists(cardGo.transform.Find("BorderFrame"), 0);
+            SetSiblingIfExists(cardGo.transform.Find("TitleText"), 1);
+            SetSiblingIfExists(cardGo.transform.Find("RulesDivider"), 2);
+            SetSiblingIfExists(cardGo.transform.Find("RulesBodyBox"), 3);
+            SetSiblingIfExists(cardGo.transform.Find("Btn_Back"), 4);
+        }
+
+        private static void EnlargeSecondaryPanelFonts(Transform canvasRoot)
+        {
 
             Transform? savesPanel = canvasRoot.Find("SavesPanel");
             if (savesPanel != null)
@@ -3474,7 +3707,7 @@ namespace Chubiki.UnityEditorTools
                 }
             }
 
-            string[] menuPanels = { "DifficultySelectPanel", "PauseMenuPanel", "VictoryPanel", "DefeatPanel", "RulesPanel", "SavesPanel" };
+            string[] menuPanels = { "DifficultySelectPanel", "PauseMenuPanel", "VictoryPanel", "DefeatPanel", "SavesPanel" };
             for (int i = 0; i < menuPanels.Length; i++)
             {
                 Transform? panel = canvasRoot.Find(menuPanels[i]);
@@ -3804,6 +4037,18 @@ namespace Chubiki.UnityEditorTools
 
             EnsureSoftShadow(bgGo, shadowColor);
             EnsureBorderFrame(bgGo.transform, "BorderFrame", borderSprite, borderColor, Vector2.zero, Vector2.zero, 4.5f);
+        }
+
+        private static void SetNpcReturnSpeed(GameObject npcRoot, string objectName, float speed)
+        {
+            Transform? tr = npcRoot.transform.Find(objectName);
+            ChubikNPC2D? npc = tr != null ? tr.GetComponent<ChubikNPC2D>() : null;
+            if (npc == null) return;
+            var so = new SerializedObject(npc);
+            SerializedProperty? prop = so.FindProperty("returnSpeed");
+            if (prop != null) prop.floatValue = speed;
+            so.ApplyModifiedProperties();
+            EditorUtility.SetDirty(npc);
         }
 
         private static void SetNpcCompletedReaction(GameObject npcRoot, string objectName, string reaction)
