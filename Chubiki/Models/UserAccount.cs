@@ -9,15 +9,13 @@ namespace Chubiki.Models
     public class UserAccount
     {
         public int Id { get; set; }
-        public string Nickname { get; set; } = string.Empty;
+        public string Nickname { get; set; }
         public DateTime CreatedAt { get; set; }
+        public bool IsExistingAccount { get; set; }
 
-        public UserAccount(int id, string nickname, DateTime createdAt)
-        {
-            Id = id;
-            Nickname = string.IsNullOrWhiteSpace(nickname) ? "Игрок" : nickname.Trim();
-            CreatedAt = createdAt;
-        }
+        public UserAccount(int id, string nickname, DateTime createdAt, bool isExistingAccount = false) =>
+            (Id, Nickname, CreatedAt, IsExistingAccount) =
+                (id, string.IsNullOrWhiteSpace(nickname) ? "Игрок" : nickname.Trim(), createdAt, isExistingAccount);
     }
 }
 
