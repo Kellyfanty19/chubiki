@@ -995,7 +995,7 @@ namespace Chubiki.UnityEditorTools
             Transform? mapTr = canvasGo.transform.Find("MinimapPanel") ?? canvasGo.transform.Find("TopLeftPanel/MinimapPanel");
             if (mapTr != null)
             {
-                RectTransform bfDot = EnsureMinimapDot(mapTr, "ButterflyDot", new Color(0.55f, 0.90f, 1f, 1f), 8f);
+                RectTransform bfDot = EnsureMinimapDot(mapTr, "ButterflyDot", new Color(0.133f, 0.827f, 0.933f, 1f), 12f);
                 Transform? playerDotTr = mapTr.Find("PlayerDot");
                 if (playerDotTr != null) playerDotTr.SetAsLastSibling();
 
@@ -2398,6 +2398,7 @@ namespace Chubiki.UnityEditorTools
                 "DialogueBoxPanel",
                 "DifficultySelectPanel",
                 "RulesPanel",
+                "TutorialPanel",
                 "SavesPanel",
                 "PauseMenuPanel",
                 "VictoryPanel",
@@ -2675,6 +2676,24 @@ namespace Chubiki.UnityEditorTools
                 {
                     EnsureBorderFrame(minimapTr, "BorderFrame", borderSprite, coralBorder, Vector2.zero, Vector2.zero, 4.5f);
                 }
+
+                // Делаем точку бабочки на мини-карте крупнее и ярче, чтобы игрок сразу её видел
+                Transform? bfDotTr = minimapTr.Find("ButterflyDot");
+                if (bfDotTr != null)
+                {
+                    var bfRt = bfDotTr.GetComponent<RectTransform>();
+                    if (bfRt != null)
+                    {
+                        Undo.RecordObject(bfRt, "Enlarge ButterflyDot");
+                        bfRt.sizeDelta = new Vector2(12f, 12f);
+                    }
+                    var bfImg = bfDotTr.GetComponent<Image>();
+                    if (bfImg != null)
+                    {
+                        Undo.RecordObject(bfImg, "Brighten ButterflyDot");
+                        bfImg.color = new Color(0.133f, 0.827f, 0.933f, 1f); // #22D3EE
+                    }
+                }
             }
 
             // 5d. Крупное прямоугольное диалоговое окно (1620x380) из ассета KenneyBorders Double (panel-015)
@@ -2797,6 +2816,8 @@ namespace Chubiki.UnityEditorTools
                         if (badgeImg != null) SetObjRef(scSo, "dialogueSpeakerBadge", badgeImg);
                         GameObject? meadowObj = GameObject.Find("DapFlowerMeadow");
                         if (meadowObj != null) SetObjRef(scSo, "dapFlowerMeadow", meadowObj.transform);
+                        ButterflyPickup2D? bfPickup = Object.FindAnyObjectByType<ButterflyPickup2D>();
+                        if (bfPickup != null) SetObjRef(scSo, "butterflyItem", bfPickup);
                         scSo.ApplyModifiedProperties();
                         EditorUtility.SetDirty(sc);
                     }
@@ -2939,6 +2960,7 @@ namespace Chubiki.UnityEditorTools
             TMP_FontAsset? roundedFont = EnsureRoundedTmpFontAsset();
             BuildScrollableRecordsTable(canvasGo, borderSprite, roundedFont);
             BuildOrganicRulesPanel(canvasGo, dialogPanelSprite, dialogBorderSprite, roundedFont);
+            BuildOrganicTutorialPanel(canvasGo, dialogPanelSprite, dialogBorderSprite, roundedFont);
             int fontUpdatedCount = 0;
             if (roundedFont != null)
             {
@@ -2955,6 +2977,41 @@ namespace Chubiki.UnityEditorTools
                         fontUpdatedCount++;
                     }
                 }
+            }
+
+            // Гарантируем чистое начальное состояние UI при сохранении сцены (никакого мелькания панелей при старте)
+            string[] startHiddenPanels =
+            {
+                "DialogueBoxPanel", "TutorialPanel", "IntroRegistrationPanel", "DifficultySelectPanel",
+                "RulesPanel", "SavesPanel", "PauseMenuPanel", "VictoryPanel", "DefeatPanel",
+                "TopLeftPanel", "TopRightPanel", "MinimapPanel"
+            };
+            for (int i = 0; i < startHiddenPanels.Length; i++)
+            {
+                Transform? p = canvasGo.transform.Find(startHiddenPanels[i]);
+                if (p != null) p.gameObject.SetActive(false);
+            }
+            Transform? dbStart = canvasGo.transform.Find("DialogueBoxPanel");
+            if (dbStart != null)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    Transform? c = dbStart.Find($"ChoiceBtn_{i}");
+                    if (c != null) c.gameObject.SetActive(false);
+                }
+            }
+            Transform? mmStart = canvasGo.transform.Find("MainMenu");
+            if (mmStart == null) mmStart = canvasGo.transform.Find("MainMenuPanel");
+            if (mmStart != null)
+            {
+                MainMenuController2D.ApplyFixedMainMenuButtonLayout(mmStart);
+                for (int i = 0; i < MainMenuController2D.MainMenuButtonLayout.Length; i++)
+                {
+                    Transform? btnTr = mmStart.Find(MainMenuController2D.MainMenuButtonLayout[i].Name);
+                    RectTransform? btnRt = btnTr != null ? btnTr.GetComponent<RectTransform>() : null;
+                    if (btnRt != null) EditorUtility.SetDirty(btnRt);
+                }
+                mmStart.gameObject.SetActive(true);
             }
 
             EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
@@ -3593,6 +3650,7 @@ namespace Chubiki.UnityEditorTools
                     "• В каждой новой игре Чубики и бабочка (часто на цветочках Дапа!) появляются в случайных местах.\n\n" +
                     "<color=#D64568><b>Управление</b></color>\n" +
                     "• <b>WASD / стрелки</b> - ходьба и стрелки в ритм-игре Блима.\n" +
+                    "• <b>[Shift]</b> - разгон (удерживай, чтобы бежать быстрее).\n" +
                     "• <b>[E]</b> - поговорить, поймать бабочку или опустить холм Дапа.\n" +
                     "• <b>↑/↓ и Enter</b> - листать и выбирать ответы в диалоге.\n" +
                     "• <b>[Пробел]</b> - далее в диалоге / пропустить интро.   <b>[M]</b> - звук.   <b>[Esc]</b> - пауза.\n\n" +
@@ -3658,6 +3716,156 @@ namespace Chubiki.UnityEditorTools
             SetSiblingIfExists(cardGo.transform.Find("RulesDivider"), 2);
             SetSiblingIfExists(cardGo.transform.Find("RulesBodyBox"), 3);
             SetSiblingIfExists(cardGo.transform.Find("Btn_Back"), 4);
+        }
+
+        /// <summary>
+        /// Собирает аккуратную органичную карточку предтуториала (TutorialPanel) в едином стиле с RulesPanel:
+        /// кратко объясняет управление и ориентиры на мини-карте при старте новой игры.
+        /// </summary>
+        private static void BuildOrganicTutorialPanel(
+            GameObject canvasGo,
+            Sprite? fillSprite,
+            Sprite? borderSprite,
+            TMP_FontAsset? roundedFont)
+        {
+            GameObject tutGo = EnsureUiChild(canvasGo.transform, "TutorialPanel", typeof(Image));
+            var rootRt = tutGo.GetComponent<RectTransform>();
+            rootRt.anchorMin = Vector2.zero;
+            rootRt.anchorMax = Vector2.one;
+            rootRt.offsetMin = Vector2.zero;
+            rootRt.offsetMax = Vector2.zero;
+
+            var bgImg = tutGo.GetComponent<Image>();
+            bgImg.sprite = null;
+            bgImg.type = Image.Type.Simple;
+            bgImg.color = new Color(0.985f, 0.91f, 0.93f, 0.88f);
+            bgImg.raycastTarget = true;
+            EnsurePanelTransition(tutGo);
+
+            Color cardPink = new(0.925f, 0.431f, 0.498f, 0.98f);
+            Color bodyCream = new(1.00f, 0.976f, 0.969f, 0.96f);
+            Color whiteSoft = new(1.00f, 1.00f, 1.00f, 0.85f);
+            Color bodyText = new(0.149f, 0.122f, 0.169f, 1.0f);
+            Color btnFill = new(0.839f, 0.329f, 0.408f, 1.0f);
+            Color btnHover = new(0.769f, 0.259f, 0.341f, 1.0f);
+            Color btnPress = new(0.682f, 0.204f, 0.282f, 1.0f);
+            Color shadowColor = new(0.20f, 0.12f, 0.16f, 0.18f);
+
+            GameObject cardGo = EnsureUiChild(tutGo.transform, "TutorialCard", typeof(Image));
+            var cardRt = cardGo.GetComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.anchoredPosition = Vector2.zero;
+            cardRt.sizeDelta = new Vector2(1060f, 640f);
+
+            var cardImg = cardGo.GetComponent<Image>();
+            cardImg.sprite = fillSprite;
+            cardImg.type = fillSprite != null ? Image.Type.Sliced : Image.Type.Simple;
+            cardImg.pixelsPerUnitMultiplier = 1.0f;
+            cardImg.color = cardPink;
+            cardImg.raycastTarget = false;
+            EnsureSoftShadow(cardGo, shadowColor);
+            if (borderSprite != null)
+                EnsureBorderFrame(cardGo.transform, "BorderFrame", borderSprite, whiteSoft, Vector2.zero, Vector2.zero, 1.0f);
+
+            GameObject titleGo = EnsureUiChild(cardGo.transform, "TitleText", typeof(TextMeshProUGUI));
+            var tRt = titleGo.GetComponent<RectTransform>();
+            tRt.anchorMin = new Vector2(0.5f, 0.5f); tRt.anchorMax = new Vector2(0.5f, 0.5f);
+            tRt.pivot = new Vector2(0.5f, 0.5f);
+            tRt.anchoredPosition = new Vector2(0f, 260f);
+            tRt.sizeDelta = new Vector2(960f, 54f);
+            var tTmp = titleGo.GetComponent<TMP_Text>();
+            tTmp.text = "КАК ИГРАТЬ";
+            tTmp.fontSize = 36f;
+            tTmp.fontStyle = FontStyles.Bold;
+            tTmp.alignment = TextAlignmentOptions.Center;
+            tTmp.color = Color.white;
+            tTmp.raycastTarget = false;
+            if (roundedFont != null) { tTmp.font = roundedFont; if (roundedFont.material != null) tTmp.fontSharedMaterial = roundedFont.material; }
+
+            GameObject divGo = EnsureUiChild(cardGo.transform, "TutorialDivider", typeof(Image));
+            var divRt = divGo.GetComponent<RectTransform>();
+            divRt.anchorMin = new Vector2(0.5f, 0.5f); divRt.anchorMax = new Vector2(0.5f, 0.5f);
+            divRt.pivot = new Vector2(0.5f, 0.5f);
+            divRt.anchoredPosition = new Vector2(0f, 222f);
+            divRt.sizeDelta = new Vector2(900f, 3f);
+            var divImg = divGo.GetComponent<Image>();
+            divImg.sprite = null;
+            divImg.color = new Color(1f, 1f, 1f, 0.45f);
+            divImg.raycastTarget = false;
+
+            GameObject bodyBoxGo = EnsureUiChild(cardGo.transform, "TutorialBodyBox", typeof(Image));
+            var bbRt = bodyBoxGo.GetComponent<RectTransform>();
+            bbRt.anchorMin = new Vector2(0.5f, 0.5f); bbRt.anchorMax = new Vector2(0.5f, 0.5f);
+            bbRt.pivot = new Vector2(0.5f, 0.5f);
+            bbRt.anchoredPosition = new Vector2(0f, 18f);
+            bbRt.sizeDelta = new Vector2(940f, 370f);
+            var bbImg = bodyBoxGo.GetComponent<Image>();
+            bbImg.sprite = fillSprite;
+            bbImg.type = fillSprite != null ? Image.Type.Sliced : Image.Type.Simple;
+            bbImg.pixelsPerUnitMultiplier = 1.0f;
+            bbImg.color = bodyCream;
+            bbImg.raycastTarget = false;
+
+            GameObject bodyTextGo = EnsureUiChild(bodyBoxGo.transform, "TutorialBodyText", typeof(TextMeshProUGUI));
+            var btRt = bodyTextGo.GetComponent<RectTransform>();
+            btRt.anchorMin = Vector2.zero; btRt.anchorMax = Vector2.one;
+            btRt.offsetMin = new Vector2(44f, 24f); btRt.offsetMax = new Vector2(-44f, -24f);
+            var btTmp = bodyTextGo.GetComponent<TMP_Text>();
+            btTmp.richText = true;
+            btTmp.text = StoryController.GetTutorialBodyRichText();
+            btTmp.fontSize = 25f;
+            btTmp.enableAutoSizing = true;
+            btTmp.fontSizeMin = 20f;
+            btTmp.fontSizeMax = 25f;
+            btTmp.lineSpacing = 12f;
+            btTmp.paragraphSpacing = 10f;
+            btTmp.alignment = TextAlignmentOptions.MidlineLeft;
+            btTmp.textWrappingMode = TextWrappingModes.Normal;
+            btTmp.color = bodyText;
+            btTmp.raycastTarget = false;
+            if (roundedFont != null) { btTmp.font = roundedFont; if (roundedFont.material != null) btTmp.fontSharedMaterial = roundedFont.material; }
+
+            Button startBtn = EnsureButton("Btn_StartTutorial", cardGo.transform, "Понятно, поехали!", new Vector2(0f, -238f));
+            var sRt = startBtn.GetComponent<RectTransform>();
+            sRt.anchorMin = new Vector2(0.5f, 0.5f); sRt.anchorMax = new Vector2(0.5f, 0.5f);
+            sRt.pivot = new Vector2(0.5f, 0.5f);
+            sRt.anchoredPosition = new Vector2(0f, -238f);
+            sRt.sizeDelta = new Vector2(360f, 66f);
+            StyleDialogueChoiceButton(startBtn.transform, btnFill, btnHover, btnPress, whiteSoft, Color.white, borderSprite, fillSprite);
+            if (startBtn.GetComponent<UiButtonFeel2D>() == null) Undo.AddComponent<UiButtonFeel2D>(startBtn.gameObject);
+
+            TMP_Text? lbl = startBtn.GetComponentInChildren<TMP_Text>(includeInactive: true);
+            if (lbl != null)
+            {
+                lbl.text = "Понятно, поехали!";
+                lbl.fontSize = 26f;
+                lbl.enableAutoSizing = false;
+                lbl.fontStyle = FontStyles.Bold;
+                lbl.alignment = TextAlignmentOptions.Center;
+                lbl.color = Color.white;
+                if (roundedFont != null) { lbl.font = roundedFont; if (roundedFont.material != null) lbl.fontSharedMaterial = roundedFont.material; }
+            }
+
+            SetSiblingIfExists(cardGo.transform.Find("BorderFrame"), 0);
+            SetSiblingIfExists(cardGo.transform.Find("TitleText"), 1);
+            SetSiblingIfExists(cardGo.transform.Find("TutorialDivider"), 2);
+            SetSiblingIfExists(cardGo.transform.Find("TutorialBodyBox"), 3);
+            SetSiblingIfExists(cardGo.transform.Find("Btn_StartTutorial"), 4);
+
+            GameObject? gmObj = GameObject.Find("GameManager");
+            StoryController? sc = gmObj != null ? gmObj.GetComponent<StoryController>() : null;
+            if (sc != null)
+            {
+                var scSo = new SerializedObject(sc);
+                SetObjRef(scSo, "tutorialPanel", tutGo);
+                SetObjRef(scSo, "tutorialStartButton", startBtn);
+                scSo.ApplyModifiedProperties();
+                EditorUtility.SetDirty(sc);
+            }
+
+            tutGo.SetActive(false);
         }
 
         private static void EnlargeSecondaryPanelFonts(Transform canvasRoot)

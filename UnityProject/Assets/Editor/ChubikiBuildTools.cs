@@ -74,12 +74,13 @@ namespace Chubiki.EditorTools
                 return false;
             }
 
-            // Дружелюбные оконные настройки по умолчанию для демонстрации игры
+            // Запуск билда сразу в нативном разрешении монитора (безрамочный полный экран 16:9 UI 1920x1080)
             PlayerSettings.productName = "Chubiki";
-            PlayerSettings.defaultScreenWidth = 1280;
-            PlayerSettings.defaultScreenHeight = 720;
+            PlayerSettings.defaultScreenWidth = 1920;
+            PlayerSettings.defaultScreenHeight = 1080;
+            PlayerSettings.defaultIsNativeResolution = true;
             PlayerSettings.resizableWindow = true;
-            PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
 
             string[] scenes = EditorBuildSettings.scenes
                 .Where(s => s.enabled && !string.IsNullOrWhiteSpace(s.path))

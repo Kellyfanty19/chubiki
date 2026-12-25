@@ -48,21 +48,28 @@ namespace Chubiki.UnityBridge
         [SerializeField] private Button? choiceButton2;
         [SerializeField] private TMP_Text? choiceButton2Text;
 
+        [Header("Tutorial Overlay")]
+        [SerializeField] private GameObject? tutorialPanel;
+        [SerializeField] private Button? tutorialStartButton;
+
         [Header("Session Settings")]
         [SerializeField] private string defaultPlayerName = "Игрок";
         [SerializeField] private DifficultyLevel initialDifficulty = DifficultyLevel.Easy;
 
         public GameEngine? Engine { get; private set; }
         public bool IsDialogueOpen { get; private set; }
+        public bool IsTutorialOpen { get; private set; }
         public bool IsPaused { get; private set; }
         public bool IsReadyForFinale { get; private set; }
+        public bool IsAnySpatialChallengeActive => challengeController != null && challengeController.IsAnySpatialChallengeActive;
         public bool WasDialogueClosedThisFrame => Time.frameCount <= _dialogueClosedFrame;
 
         private CharacterRole? _activeCharacter;
         private ChubikNPC2D? _activeNpc;
-        private bool _isQuickLineMode, _waitingForLinearAdvance, _challengeMovementLocked, _isPlayingFinaleOutro, _inFinaleRange, _isHelperDialogueMode;
+        private bool _isQuickLineMode, _waitingForLinearAdvance, _challengeMovementLocked, _isPlayingFinaleOutro, _inFinaleRange, _isHelperDialogueMode, _pendingIntroDialogueAfterTutorial, _butterflySpawnedOnDapFlowers, _suppressGenericOffendLine;
         private GameObject? _finaleBeaconGo;
-        private int _dialogueClosedFrame = -1, _dialogueOpenedFrame = -1, _selectedChoiceIndex, _activeChoiceCount;
+        private int _dialogueClosedFrame = -1, _dialogueOpenedFrame = -1, _tutorialOpenedFrame = -1, _lastDialogueActionFrame = -1, _selectedChoiceIndex, _activeChoiceCount;
+        private readonly (Image? Bg, Image? Border)[] _choiceVisuals = new (Image?, Image?)[3];
         private Vector3 _playerSpawnPosition = new Vector3(4.5f, -13.5f, 0f);
         private GameRecord? _pendingVictoryRecord;
 
@@ -75,6 +82,9 @@ namespace Chubiki.UnityBridge
 
         private void Awake()
         {
+#if !UNITY_EDITOR
+            ApplyStartupResolution();
+#endif
             // Синхронизируем физику и рендер на 60 Гц, чтобы убрать микрорывки при ходьбе
             QualitySettings.vSyncCount = 1;
             Application.targetFrameRate = 60;
@@ -99,9 +109,10 @@ namespace Chubiki.UnityBridge
                     if (l2 != null) choiceButton2Text = l2.GetComponent<TMP_Text>();
                 }
             }
-            if (choiceButton0 != null) choiceButton0.onClick.AddListener(() => SelectChoice(0));
-            if (choiceButton1 != null) choiceButton1.onClick.AddListener(() => SelectChoice(1));
-            if (choiceButton2 != null) choiceButton2.onClick.AddListener(() => SelectChoice(2));
+            if (choiceButton0 != null) { DisableButtonNavigation(choiceButton0); choiceButton0.onClick.AddListener(() => SelectChoice(0)); }
+            if (choiceButton1 != null) { DisableButtonNavigation(choiceButton1); choiceButton1.onClick.AddListener(() => SelectChoice(1)); }
+            if (choiceButton2 != null) { DisableButtonNavigation(choiceButton2); choiceButton2.onClick.AddListener(() => SelectChoice(2)); }
+            CacheChoiceVisuals();
 
             if (challengeController == null) challengeController = FindAnyObjectByType<ChubikChallenge2D>();
             if (cameraFollow == null) cameraFollow = FindAnyObjectByType<CameraFollow2D>();
@@ -130,11 +141,38 @@ namespace Chubiki.UnityBridge
                 Transform? badgeTr = dialogueBoxPanel.transform.Find("SpeakerBadge");
                 if (badgeTr != null) dialogueSpeakerBadge = badgeTr.GetComponent<Image>();
             }
+
+            if (tutorialPanel == null)
+            {
+                GameObject? canvas = GameObject.Find("Canvas");
+                Transform? tutTr = canvas != null ? canvas.transform.Find("TutorialPanel") : null;
+                if (tutTr != null) tutorialPanel = tutTr.gameObject;
+            }
+            if (tutorialStartButton == null && tutorialPanel != null)
+                tutorialStartButton = tutorialPanel.GetComponentInChildren<Button>(includeInactive: true);
+            if (tutorialStartButton != null) tutorialStartButton.onClick.AddListener(CloseTutorialPanel);
+
+            // Гарантируем чистое состояние UI уже в кадре 0 (без мелькания панелей)
+            SetDialogueBoxVisible(false);
+            if (tutorialPanel != null) tutorialPanel.SetActive(false);
+            SetHudVisible(false);
+            if (mainMenu != null) mainMenu.PrepareInitialPanelState();
         }
 
-        private void OnDestroy()
+        private void OnDestroy() { if (Engine is not null) Engine.OnChubikOffended -= HandleChubikOffended; }
+        private void OnApplicationQuit() => SaveProgressToSql();
+
+        /// <summary>Сохраняет текущее состояние сессии (Чубиков, бабочки, таймера) в SQLite для аккаунта игрока.</summary>
+        public void SaveProgressToSql()
         {
-            if (Engine is not null) Engine.OnChubikOffended -= HandleChubikOffended;
+            if (Engine is null || !Engine.IsSessionActive || Engine.IsDefeat) return;
+            try
+            {
+                Engine.SaveProgressToSql(
+                    butterflyItem != null && butterflyItem.IsPickedUp,
+                    butterflyItem != null && butterflyItem.IsDelivered);
+            }
+            catch (Exception ex) { Debug.LogWarning($"[SQL] Ошибка автосохранения: {ex.Message}"); }
         }
 
         private void Start()
@@ -149,9 +187,18 @@ namespace Chubiki.UnityBridge
 
         private void Update()
         {
-            // Пауза по Esc
+#if !UNITY_EDITOR
+            // Переключение между полным экраном (родное разрешение) и окном 16:9 по F11 или Alt+Enter
+            if (Input.GetKeyDown(KeyCode.F11) ||
+                ((Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt)) && Input.GetKeyDown(KeyCode.Return)))
+            {
+                ToggleFullscreenMode();
+            }
+#endif
+            // Пауза по Esc (если открыто обучение — Esc просто закрывает его)
             if (Input.GetKeyDown(KeyCode.Escape) && Engine is not null && Engine.IsSessionActive)
             {
+                if (IsTutorialOpen) { CloseTutorialPanel(); return; }
                 if (mainMenu != null && mainMenu.IsSavesOpen) mainMenu.OnBackClicked();
                 else if (IsPaused) ResumeFromPause();
                 else PauseGame();
@@ -167,7 +214,36 @@ namespace Chubiki.UnityBridge
 
             if (IsPaused) return;
 
+            if (IsTutorialOpen)
+            {
+                if (Time.frameCount > _tutorialOpenedFrame &&
+                    (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) ||
+                     Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.E)))
+                {
+                    CloseTutorialPanel();
+                }
+                return;
+            }
+
             UpdateTypewriter();
+
+            // Анти-софтлок сторож: если диалог остался открытым без окна/режима или управление случайно заблокировалось — восстанавливаем
+            if (IsDialogueOpen)
+            {
+                if (!_isQuickLineMode && !_waitingForLinearAdvance && _activeChoiceCount <= 0)
+                {
+                    ForceRecoverFromDialogueError("Watchdog: empty dialogue state");
+                }
+                else if (dialogueBoxPanel != null && !dialogueBoxPanel.activeSelf)
+                {
+                    dialogueBoxPanel.SetActive(true);
+                }
+            }
+            else if (!IsTutorialOpen && !_challengeMovementLocked && Engine is not null && Engine.IsSessionActive &&
+                     playerMovement != null && !playerMovement.CanMove)
+            {
+                playerMovement.CanMove = true;
+            }
 
             // Защита _dialogueOpenedFrame не даёт тому же нажатию [E] закрыть диалог в кадр открытия
             if (IsDialogueOpen && Time.frameCount > _dialogueOpenedFrame)
@@ -200,6 +276,11 @@ namespace Chubiki.UnityBridge
                         if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayUiHover();
                         return;
                     }
+                    if (Input.GetKeyDown(KeyCode.Space) && _isTyping)
+                    {
+                        FinishTyping();
+                        return;
+                    }
                     if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
                     {
                         if (_isTyping) FinishTyping();
@@ -229,30 +310,163 @@ namespace Chubiki.UnityBridge
         public bool BeginGameWithLogin(string login, bool playIntroDialogue = true)
         {
             if (Engine is null) return false;
+            string cleanLogin = string.IsNullOrWhiteSpace(login) ? defaultPlayerName : login.Trim();
             ResetWorldForNewSession();
-            Engine.StartNewSession(string.IsNullOrWhiteSpace(login) ? defaultPlayerName : login.Trim(), initialDifficulty);
+
+            GameSaveData? resumed = Engine.TryResumeAccountSession(cleanLogin);
             SetHudVisible(true);
 
+            if (resumed is not null)
+            {
+                ApplyLoadedSaveToWorld(resumed);
+                if (hud != null)
+                {
+                    hud.Bind(Engine);
+                    hud.UpdateHint($"С возвращением, {Engine.Player.Name}! Прогресс загружен из SQL ({Engine.FoundCount}/4).", show: true);
+                }
+                IsDialogueOpen = IsTutorialOpen = false;
+                SetMovementLocked(false);
+                if (Engine.IsVictory) EnterFinaleStage();
+                return true;
+            }
+
+            Engine.StartNewSession(cleanLogin, initialDifficulty);
+            SaveProgressToSql();
             if (hud != null)
             {
                 hud.Bind(Engine);
-                hud.UpdateHint("Найди всех 4 Чубиков! Подойди к любому и нажми [E].", show: true);
+                hud.UpdateHint(Engine.IsReturningPlayer
+                    ? $"С возвращением, {Engine.Player.Name}! Начинаем новую игру — найди всех 4 Чубиков!"
+                    : "Найди всех 4 Чубиков! Подойди к любому и нажми [E].", show: true);
             }
 
-            if (playIntroDialogue) StartDialogueScene("00_intro.json");
+            Engine.PauseTimer();
+            _pendingIntroDialogueAfterTutorial = playIntroDialogue;
+            ShowTutorialPanel();
+            return true;
+        }
+
+        private void ApplyLoadedSaveToWorld(GameSaveData save)
+        {
+            if (Engine is null) return;
+            ChubikNPC2D? plobNpc = FindNpcById("Plob");
+            if (allNpcs != null)
+            {
+                for (int i = 0; i < allNpcs.Length; i++)
+                {
+                    ChubikNPC2D? npc = allNpcs[i];
+                    if (npc == null) continue;
+                    CharacterRole? role = Engine.GetChubikByName(npc.ChubikId);
+                    if (role is null) continue;
+                    if (role.IsFound) npc.RestoreAsCompletedOnPodium();
+                    else if (role.IsOffended) npc.RestoreAsOffended();
+                }
+            }
+            if (butterflyItem != null)
+            {
+                if (save.ButterflyDelivered && plobNpc != null) butterflyItem.DeliverTo(plobNpc.transform);
+                else if (save.ButterflyPickedUp) butterflyItem.RestorePickedUp();
+            }
+        }
+
+        private void ShowTutorialPanel()
+        {
+            if (tutorialPanel == null) tutorialPanel = CreateFallbackTutorialPanel();
+            IsTutorialOpen = true;
+            _tutorialOpenedFrame = Time.frameCount;
+            SetMovementLocked(true);
+            if (tutorialPanel != null) tutorialPanel.SetActive(true);
+        }
+
+        /// <summary>Закрывает экран предтуториала, запускает таймер и передаёт управление игроку (или интро-диалогу).</summary>
+        public void CloseTutorialPanel()
+        {
+            if (!IsTutorialOpen) return;
+            IsTutorialOpen = false;
+            _dialogueClosedFrame = Time.frameCount;
+            if (tutorialPanel != null) tutorialPanel.SetActive(false);
+
+            Engine?.ResumeTimer();
+            if (_pendingIntroDialogueAfterTutorial)
+            {
+                _pendingIntroDialogueAfterTutorial = false;
+                StartDialogueScene("00_intro.json");
+            }
             else
             {
                 IsDialogueOpen = false;
                 SetMovementLocked(false);
             }
-            return true;
         }
+
+        /// <summary>Резервное создание панели обучения в рантайме (компактный стиль без дублирования).</summary>
+        private GameObject? CreateFallbackTutorialPanel()
+        {
+            GameObject? canvas = GameObject.Find("Canvas");
+            if (canvas == null) return null;
+            TMP_FontAsset? font = dialogueBodyText != null ? dialogueBodyText.font : null;
+
+            GameObject MakePanel(string name, Transform parent, Color col, Vector2 size, bool stretch = false)
+            {
+                var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                go.transform.SetParent(parent, false);
+                var rt = go.GetComponent<RectTransform>();
+                if (stretch) { rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero; }
+                else rt.sizeDelta = size;
+                go.GetComponent<Image>().color = col;
+                return go;
+            }
+            TMP_Text MakeText(string name, Transform parent, string txt, float sz, Color col, TextAlignmentOptions align, bool bold)
+            {
+                var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+                go.transform.SetParent(parent, false);
+                var tmp = go.GetComponent<TextMeshProUGUI>();
+                tmp.richText = true; tmp.text = txt; tmp.fontSize = sz; tmp.color = col; tmp.alignment = align;
+                tmp.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
+                if (font != null) tmp.font = font;
+                return tmp;
+            }
+
+            var overlay = MakePanel("TutorialPanel", canvas.transform, new Color(0.985f, 0.91f, 0.93f, 0.88f), Vector2.zero, true);
+            overlay.AddComponent<CanvasGroup>(); overlay.AddComponent<UiPanelTransition2D>();
+            var card = MakePanel("TutorialCard", overlay.transform, new Color(0.925f, 0.431f, 0.498f, 0.98f), new Vector2(1020f, 620f));
+            var tRt = MakeText("TitleText", card.transform, "КАК ИГРАТЬ", 36f, Color.white, TextAlignmentOptions.Center, true).GetComponent<RectTransform>();
+            tRt.anchoredPosition = new Vector2(0f, 250f); tRt.sizeDelta = new Vector2(920f, 56f);
+
+            var bodyBox = MakePanel("TutorialBodyBox", card.transform, new Color(1f, 0.976f, 0.969f, 0.96f), new Vector2(920f, 360f));
+            bodyBox.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 16f);
+            var bTmp = MakeText("TutorialBodyText", bodyBox.transform, GetTutorialBodyRichText(), 24f, new Color(0.149f, 0.122f, 0.169f, 1f), TextAlignmentOptions.MidlineLeft, false);
+            bTmp.lineSpacing = 12f;
+            var bRt = bTmp.GetComponent<RectTransform>();
+            bRt.anchorMin = Vector2.zero; bRt.anchorMax = Vector2.one; bRt.offsetMin = new Vector2(36f, 20f); bRt.offsetMax = new Vector2(-36f, -20f);
+
+            var btnGo = MakePanel("Btn_StartTutorial", card.transform, new Color(0.839f, 0.329f, 0.408f, 1f), new Vector2(360f, 66f));
+            btnGo.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -234f);
+            btnGo.AddComponent<UiButtonFeel2D>();
+            var btn = btnGo.AddComponent<Button>(); btn.onClick.AddListener(CloseTutorialPanel);
+            tutorialStartButton = btn;
+            var lRt = MakeText("Label", btnGo.transform, "Понятно, поехали!", 26f, Color.white, TextAlignmentOptions.Center, true).GetComponent<RectTransform>();
+            lRt.anchorMin = Vector2.zero; lRt.anchorMax = Vector2.one; lRt.offsetMin = lRt.offsetMax = Vector2.zero;
+            return overlay;
+        }
+
+        public static string GetTutorialBodyRichText() =>
+            "<color=#D64568><b>Движение</b></color>\n" +
+            "• <b>WASD / стрелки</b> — ходить по карте и ловить стрелки в ритм-игре Блима.\n" +
+            "• <b>[Shift]</b> — разгон (удерживай, чтобы бежать быстрее).\n\n" +
+            "<color=#D64568><b>Действия</b></color>\n" +
+            "• <b>[E]</b> — поговорить с Чубиком, поймать бабочку или опустить холм Дапа.\n" +
+            "• <b>↑/↓ (или ←/→) и Enter</b> — листать и выбирать ответы в диалоге.\n\n" +
+            "<color=#D64568><b>Ориентация</b></color>\n" +
+            "• <b>Мини-карта</b> — цветные точки Чубиков и голубая точка бабочки.\n" +
+            "• <b>Шкала настроения</b> — следи за реакцией героев.   <b>[Esc]</b> — пауза.   <b>[M]</b> — звук.";
 
         public void PauseGame()
         {
             if (Engine is null || !Engine.IsSessionActive || IsPaused) return;
             IsPaused = true;
             Engine.PauseTimer();
+            SaveProgressToSql();
             SetMovementLocked(true);
             Time.timeScale = 0f;
             if (mainMenu != null) mainMenu.ShowPauseMenu();
@@ -265,11 +479,14 @@ namespace Chubiki.UnityBridge
             Time.timeScale = 1f;
             Engine?.ResumeTimer();
             if (mainMenu != null) mainMenu.HidePauseMenu();
+            if (IsDialogueOpen && dialogueBoxPanel != null && !dialogueBoxPanel.activeSelf)
+                dialogueBoxPanel.SetActive(true);
             if (!IsDialogueOpen && !_challengeMovementLocked) SetMovementLocked(false);
         }
 
         public void ReturnToMainMenu()
         {
+            SaveProgressToSql();
             ResetSessionFlags(stopEngine: true);
             SetDialogueBoxVisible(false);
             SetMovementLocked(true);
@@ -330,8 +547,8 @@ namespace Chubiki.UnityBridge
         {
             if (Engine is null) return;
             ShowQuestStatus(Engine.FoundCount >= 4
-                ? "Все 4 Чубика на подиуме! Подойди к компании рядом с бабочкой и нажми [E], чтобы завершить игру!"
-                : $"Оставшиеся Чубики ({Engine.FoundCount}/4) ждут на подиуме! Подойди к подиуму рядом с бабочкой и нажми [E]!");
+                ? "Все 4 Чубика на подиуме! Подойди к серому подиуму регистрации и нажми [E], чтобы завершить игру!"
+                : $"Оставшиеся Чубики ({Engine.FoundCount}/4) ждут на подиуме! Подойди к серому подиуму регистрации и нажми [E]!");
         }
 
         private void EnsureFinaleBeacon()
@@ -366,7 +583,9 @@ namespace Chubiki.UnityBridge
                 if (!_inFinaleRange)
                 {
                     _inFinaleRange = true;
-                    ShowInteractionHint("[E] Завершить игру с компанией на подиуме");
+                    ShowInteractionHint(Engine is not null && Engine.FoundCount == 1
+                        ? "[E] Подойти к подиуму и завершить игру"
+                        : "[E] Завершить игру с компанией на подиуме");
                 }
                 if (!WasDialogueClosedThisFrame && Input.GetKeyDown(KeyCode.E)) TriggerFinaleReunion();
             }
@@ -396,7 +615,7 @@ namespace Chubiki.UnityBridge
             {
                 3 => "Трое Чубиков собрались на подиуме, но одного места не хватает...",
                 2 => "На подиуме только двое. Половины компании больше нет...",
-                1 => $"На всём подиуме остался один-единственный Чубик — {GetFavoriteRussianName()}.",
+                1 => $"На всём подиуме остался один-единственный Чубик - {GetFavoriteRussianName()}.",
                 _ => "Подиум опустел..."
             };
             ShowQuickDialogueLine("Рассказчик", line);
@@ -416,32 +635,82 @@ namespace Chubiki.UnityBridge
         public void ShowQuestStatus(string statusText) { if (hud != null) hud.UpdateHint(statusText, true); }
         public void ClearInteractionHint() { if (hud != null) hud.UpdateHint("Ищи Чубиков по мини-карте и нажимай [E] рядом с ними.", true); }
 
+        private static void DisableButtonNavigation(Button? btn)
+        {
+            if (btn == null) return;
+            Navigation nav = btn.navigation;
+            nav.mode = Navigation.Mode.None;
+            btn.navigation = nav;
+        }
+
+        /// <summary>Аварийно сбрасывает диалог и гарантированно возвращает управление игроку при любом сбое.</summary>
+        private void ForceRecoverFromDialogueError(string context, Exception? ex = null)
+        {
+            Debug.LogWarning(ex is not null
+                ? $"[StoryController] Восстановление после ошибки в {context}: {ex.Message}"
+                : $"[StoryController] Восстановление после сбоя состояния в {context}.");
+
+            FinishTyping();
+            IsDialogueOpen = false;
+            _isQuickLineMode = false;
+            _waitingForLinearAdvance = false;
+            _isHelperDialogueMode = false;
+            _activeChoiceCount = 0;
+            _selectedChoiceIndex = 0;
+            _activeNpc = null;
+            _activeCharacter = null;
+            _dialogueClosedFrame = Time.frameCount;
+            _lastDialogueActionFrame = Time.frameCount;
+
+            SetDialogueBoxVisible(false);
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+            Engine?.SetActiveChubik(null);
+            SetMovementLocked(_challengeMovementLocked);
+        }
+
         public void ShowQuickDialogueLine(string speaker, string message)
         {
-            IsDialogueOpen = true;
-            _dialogueOpenedFrame = Time.frameCount;
-            _isQuickLineMode = true;
-            _waitingForLinearAdvance = false;
-            SetMovementLocked(true);
+            try
+            {
+                IsDialogueOpen = true;
+                _dialogueOpenedFrame = Time.frameCount;
+                _lastDialogueActionFrame = Time.frameCount;
+                _isQuickLineMode = true;
+                _waitingForLinearAdvance = false;
+                _activeChoiceCount = 0;
+                SetMovementLocked(true);
 
-            SetDialogueBoxVisible(true);
-            if (dialogueSpeakerText != null) dialogueSpeakerText.text = speaker;
-            ApplySpeakerStyle(speaker);
-            StartTypewriter(message);
-            if (dialogueNextHintText != null) dialogueNextHintText.text = "[E / Пробел] Закрыть";
-            SetChoiceButtonsVisible(false, false);
+                SetDialogueBoxVisible(true);
+                if (dialogueSpeakerText != null) dialogueSpeakerText.text = speaker;
+                ApplySpeakerStyle(speaker);
+                StartTypewriter(message);
+                if (dialogueNextHintText != null) dialogueNextHintText.text = "[E / Пробел] Закрыть";
+                SetChoiceButtonsVisible(false, false, false);
+                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+            }
+            catch (Exception ex)
+            {
+                ForceRecoverFromDialogueError("ShowQuickDialogueLine", ex);
+            }
         }
 
         public void StartCharacterEncounter(ChubikNPC2D npc)
         {
             if (Engine is null || IsDialogueOpen || npc == null) return;
-            CharacterRole? role = Engine.GetChubikByName(npc.ChubikId);
-            if (role is null) return;
+            try
+            {
+                CharacterRole? role = Engine.GetChubikByName(npc.ChubikId);
+                if (role is null) return;
 
-            _activeNpc = npc;
-            _activeCharacter = role;
-            Engine.SetActiveChubik(role);
-            StartDialogueScene(role.DialogueFile);
+                _activeNpc = npc;
+                _activeCharacter = role;
+                Engine.SetActiveChubik(role);
+                StartDialogueScene(role.DialogueFile);
+            }
+            catch (Exception ex)
+            {
+                ForceRecoverFromDialogueError("StartCharacterEncounter", ex);
+            }
         }
 
         public void CompleteCharacterQuest(ChubikNPC2D npc)
@@ -452,36 +721,55 @@ namespace Chubiki.UnityBridge
 
             Engine.MarkCharacterFound(role);
             Engine.SetActiveChubik(null);
+            SaveProgressToSql();
             if (Engine.IsVictory) EnterFinaleStage();
         }
 
         public void StartDialogueScene(string sceneFileName)
         {
             if (Engine is null) return;
-            IsDialogueOpen = true;
-            _dialogueOpenedFrame = Time.frameCount;
-            _isQuickLineMode = false;
-            _isHelperDialogueMode = false;
-            SetMovementLocked(true);
-            DisplayNode(Engine.DialogueManager.LoadScene(sceneFileName));
+            try
+            {
+                DialogueNode startNode = Engine.DialogueManager.LoadScene(sceneFileName);
+                IsDialogueOpen = true;
+                _dialogueOpenedFrame = Time.frameCount;
+                _lastDialogueActionFrame = Time.frameCount;
+                _isQuickLineMode = false;
+                _isHelperDialogueMode = false;
+                SetMovementLocked(true);
+                DisplayNode(startNode);
+            }
+            catch (Exception ex)
+            {
+                ForceRecoverFromDialogueError($"StartDialogueScene({sceneFileName})", ex);
+            }
         }
 
         /// <summary>Открывает вспомогательный мини-диалог (например, подсказку Плоба о цветах друзей) без повторной активации квеста.</summary>
         public void StartNpcHelperScene(ChubikNPC2D npc, string sceneFileName)
         {
             if (Engine is null || IsDialogueOpen || npc == null) return;
-            CharacterRole? role = Engine.GetChubikByName(npc.ChubikId);
-            if (role is null) return;
+            try
+            {
+                CharacterRole? role = Engine.GetChubikByName(npc.ChubikId);
+                if (role is null) return;
 
-            _activeNpc = npc;
-            _activeCharacter = role;
-            Engine.SetActiveChubik(role);
-            IsDialogueOpen = true;
-            _dialogueOpenedFrame = Time.frameCount;
-            _isQuickLineMode = false;
-            _isHelperDialogueMode = true;
-            SetMovementLocked(true);
-            DisplayNode(Engine.DialogueManager.LoadScene(sceneFileName));
+                DialogueNode startNode = Engine.DialogueManager.LoadScene(sceneFileName);
+                _activeNpc = npc;
+                _activeCharacter = role;
+                Engine.SetActiveChubik(role);
+                IsDialogueOpen = true;
+                _dialogueOpenedFrame = Time.frameCount;
+                _lastDialogueActionFrame = Time.frameCount;
+                _isQuickLineMode = false;
+                _isHelperDialogueMode = true;
+                SetMovementLocked(true);
+                DisplayNode(startNode);
+            }
+            catch (Exception ex)
+            {
+                ForceRecoverFromDialogueError($"StartNpcHelperScene({sceneFileName})", ex);
+            }
         }
 
         /// <summary>Запускает сюжетный уход Чубика с карты после обиды в диалоге.</summary>
@@ -489,44 +777,169 @@ namespace Chubiki.UnityBridge
         {
             if (Engine is null || npc == null) return;
             CharacterRole? role = Engine.GetChubikByName(npc.ChubikId);
-            if (role is not null) Engine.ForceOffendCharacter(role);
+            if (role is null) return;
+            _suppressGenericOffendLine = true;
+            try { Engine.ForceOffendCharacter(role); }
+            catch (Exception ex) { ForceRecoverFromDialogueError("OffendChubik", ex); }
+            finally { _suppressGenericOffendLine = false; }
         }
 
         public void AdvanceLinearNode()
         {
-            if (Engine?.DialogueManager.CurrentNode is null) { CloseCurrentDialogue(); return; }
-            HandleNextNode(Engine.DialogueManager.AdvanceToNode(Engine.DialogueManager.CurrentNode.NextNodeId));
+            if (!IsDialogueOpen || _isQuickLineMode || !_waitingForLinearAdvance || Time.frameCount <= _lastDialogueActionFrame) return;
+            _lastDialogueActionFrame = Time.frameCount;
+            try
+            {
+                if (Engine?.DialogueManager.CurrentNode is null) { CloseCurrentDialogue(); return; }
+                HandleNextNode(Engine.DialogueManager.AdvanceToNode(Engine.DialogueManager.CurrentNode.NextNodeId));
+            }
+            catch (Exception ex)
+            {
+                ForceRecoverFromDialogueError("AdvanceLinearNode", ex);
+            }
         }
 
         public void SelectChoice(int choiceIndex)
         {
-            if (Engine is null || !IsDialogueOpen || _isQuickLineMode) return;
-            FinishTyping();
-            CharacterRole? currentRole = _activeCharacter;
-            var (nextNode, choice, actualMoodDelta, triggerChallenge, psychologyNote) = Engine.ResolveDialogueChoice(choiceIndex);
+            if (Engine is null || !IsDialogueOpen || _isQuickLineMode || _waitingForLinearAdvance || _activeChoiceCount <= 0) return;
+            if (Time.frameCount <= _lastDialogueActionFrame) return;
 
-            // Положительный выбор переключает Чубика на обычный радостный спрайт, отрицательный — на грустный (sad)
-            if (_activeNpc != null)
+            DialogueNode? cur = Engine.DialogueManager.CurrentNode;
+            if (cur is null || !cur.HasChoices || choiceIndex < 0 || choiceIndex >= cur.Choices.Count)
             {
-                if (actualMoodDelta > 0) _activeNpc.ReactToMoodChoice(true);
-                else if (actualMoodDelta < 0) _activeNpc.ReactToMoodChoice(false);
+                CloseCurrentDialogue(activateQuest: false);
+                return;
             }
 
-            if (!string.IsNullOrWhiteSpace(psychologyNote)) ShowQuestStatus(psychologyNote);
-            if (Engine.IsDefeat) { TriggerDefeatScreen(); return; }
-            if (currentRole is not null && currentRole.IsOffended) return;
+            _lastDialogueActionFrame = Time.frameCount;
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
 
-            if (triggerChallenge && !string.IsNullOrWhiteSpace(choice.TriggerChallengeId) && _activeNpc != null)
-                _activeNpc.StartSpatialChallenge(choice.TriggerChallengeId, OnSpatialChallengeFinished);
+            try
+            {
+                FinishTyping();
+                CharacterRole? currentRole = _activeCharacter;
+                var (nextNode, choice, actualMoodDelta, triggerChallenge, psychologyNote) = Engine.ResolveDialogueChoice(choiceIndex);
 
-            HandleNextNode(nextNode);
+                // Положительный выбор переключает Чубика на обычный радостный спрайт, отрицательный — на грустный (sad)
+                if (_activeNpc != null)
+                {
+                    if (actualMoodDelta > 0) _activeNpc.ReactToMoodChoice(true);
+                    else if (actualMoodDelta < 0) _activeNpc.ReactToMoodChoice(false);
+                }
+
+                if (!string.IsNullOrWhiteSpace(psychologyNote)) ShowQuestStatus(psychologyNote);
+                if (Engine.IsDefeat) { TriggerDefeatScreen(); return; }
+                if (currentRole is not null && currentRole.IsOffended) return;
+
+                if (triggerChallenge && !string.IsNullOrWhiteSpace(choice.TriggerChallengeId) && _activeNpc != null)
+                    _activeNpc.StartSpatialChallenge(choice.TriggerChallengeId, OnSpatialChallengeFinished);
+
+                HandleNextNode(nextNode);
+            }
+            catch (Exception ex)
+            {
+                ForceRecoverFromDialogueError("SelectChoice", ex);
+            }
+        }
+
+        private bool IsWorldInteractBlocked(bool ignoreClosedFrame) =>
+            IsDialogueOpen || IsPaused || IsTutorialOpen || (!ignoreClosedFrame && WasDialogueClosedThisFrame);
+
+        /// <summary>Высший приоритет [E] — подбор бабочки (если не финал, не идёт ритм-игра и игрок не опускает холм Дапа).</summary>
+        public bool CanButterflyHandleInteract(bool ignoreClosedFrame = false)
+        {
+            if (IsReadyForFinale || IsWorldInteractBlocked(ignoreClosedFrame) || butterflyItem == null || !butterflyItem.IsInPickupRange) return false;
+            if (challengeController != null && (challengeController.IsBlimChallengeActive || challengeController.HasDapHillInClearRange())) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// Единый арбитр взаимодействия [E] для всех Чубиков:
+        /// 1) Бабочка всегда главнее любого NPC;
+        /// 2) Во время активного испытания Дапа/Блима/Нано другие Чубики не мешают;
+        /// 3) Сдача бабочки Плобу главнее всех, а его подсказка о цветах — самый низкий приоритет.
+        /// </summary>
+        public bool CanNpcHandleInteract(ChubikNPC2D npc, bool ignoreClosedFrame = false)
+        {
+            if (IsWorldInteractBlocked(ignoreClosedFrame) || npc == null || playerTransform == null || npc.CurrentQuestState == QuestState.Offended)
+                return false;
+            if (IsReadyForFinale && npc.CurrentQuestState == QuestState.Completed) return false;
+            if (CanButterflyHandleInteract(ignoreClosedFrame)) return false;
+
+            if (challengeController != null)
+            {
+                if (challengeController.HasDapHillInClearRange()) return false;
+                if (!ignoreClosedFrame && challengeController.LastHillClearedFrame == Time.frameCount) return false;
+                if (challengeController.IsAnySpatialChallengeActive)
+                {
+                    if (challengeController.IsPlobWallActive)
+                    {
+                        if (!npc.ChubikId.Equals("Plob", StringComparison.OrdinalIgnoreCase)) return false;
+                    }
+                    else if (!challengeController.IsChallengeActiveFor(npc.ChubikId))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            if (allNpcs == null || allNpcs.Length == 0) return true;
+
+            ChubikNPC2D? best = null;
+            int bestPriority = int.MaxValue;
+            float bestDistSqr = float.MaxValue;
+            bool hasButterfly = butterflyItem != null && butterflyItem.IsPickedUp;
+            Vector2 pPos = playerTransform.position;
+
+            for (int i = 0; i < allNpcs.Length; i++)
+            {
+                ChubikNPC2D? cand = allNpcs[i];
+                if (cand == null || !cand.gameObject.activeInHierarchy || cand.CurrentQuestState == QuestState.Offended) continue;
+                if (IsReadyForFinale && cand.CurrentQuestState == QuestState.Completed) continue;
+
+                float distSqr = ((Vector2)cand.transform.position - pPos).sqrMagnitude;
+                if (distSqr > cand.InteractDistance * cand.InteractDistance) continue;
+
+                if (challengeController != null && challengeController.IsAnySpatialChallengeActive)
+                {
+                    if (challengeController.IsPlobWallActive)
+                    {
+                        if (!cand.ChubikId.Equals("Plob", StringComparison.OrdinalIgnoreCase)) continue;
+                    }
+                    else if (!challengeController.IsChallengeActiveFor(cand.ChubikId))
+                    {
+                        continue;
+                    }
+                }
+
+                bool isPlob = cand.ChubikId.Equals("Plob", StringComparison.OrdinalIgnoreCase);
+                int priority = cand.CurrentQuestState switch
+                {
+                    QuestState.Active when isPlob && hasButterfly => 0,
+                    QuestState.NotStarted => 1,
+                    QuestState.Active when isPlob => 3,
+                    _ => 2
+                };
+
+                if (priority < bestPriority || (priority == bestPriority && distSqr < bestDistSqr))
+                {
+                    best = cand;
+                    bestPriority = priority;
+                    bestDistSqr = distSqr;
+                }
+            }
+
+            return best == npc;
         }
 
         private void HandleChubikOffended(CharacterRole offendedRole)
         {
-            if (challengeController != null) challengeController.ResetAllChallenges();
-            SetChallengeFocusHud(false);
-            SetChallengeMovementLock(false);
+            if (challengeController != null) challengeController.CancelChallengeFor(offendedRole.Name);
+            if (challengeController == null || !challengeController.IsAnySpatialChallengeActive)
+            {
+                SetChallengeFocusHud(false);
+                SetChallengeMovementLock(false);
+            }
 
             if (allNpcs != null)
             {
@@ -549,7 +962,15 @@ namespace Chubiki.UnityBridge
             Engine?.SetActiveChubik(null);
 
             if (Engine is not null && Engine.IsDefeat) { TriggerDefeatScreen(); return; }
+            SaveProgressToSql();
             if (Engine is not null && Engine.IsVictory) EnterFinaleStage();
+            if (_suppressGenericOffendLine)
+            {
+                SetMovementLocked(_challengeMovementLocked);
+                if (Engine is null || !Engine.IsVictory)
+                    ShowQuestStatus($"{FormatSpeaker(offendedRole.Name)} обиделся и ушёл с карты...");
+                return;
+            }
             ShowQuickDialogueLine(FormatSpeaker(offendedRole.Name), "Мне слишком обидно... Я ухожу и больше не вернусь.");
         }
 
@@ -570,12 +991,13 @@ namespace Chubiki.UnityBridge
         {
             if (Engine is null) return;
             if (node.MoodDelta != 0) Engine.ApplyMoodChange(node.MoodDelta);
-            if (hud != null) hud.UpdateHint(node.Hint, Engine.ShouldShowHint());
+            var (resolvedText, resolvedHint) = ResolveDynamicNodeContent(node);
+            if (hud != null) hud.UpdateHint(resolvedHint, Engine.ShouldShowHint());
 
             SetDialogueBoxVisible(true);
             if (dialogueSpeakerText != null) dialogueSpeakerText.text = FormatSpeaker(node.Speaker);
             ApplySpeakerStyle(node.Speaker);
-            StartTypewriter(node.Text);
+            StartTypewriter(resolvedText);
 
             if (node.HasChoices)
             {
@@ -602,44 +1024,125 @@ namespace Chubiki.UnityBridge
             if (flowchart != null)
             {
                 flowchart.SetStringVariable("CurrentSpeaker", node.Speaker);
-                flowchart.SetStringVariable("CurrentText", node.Text);
+                flowchart.SetStringVariable("CurrentText", resolvedText);
                 flowchart.SetIntegerVariable("PlayerMood", Engine.Player.Mood);
             }
         }
 
+        /// <summary>Подстраивает пространственные и статусные реплики Плоба под реальную расстановку на карте.</summary>
+        private (string Text, string? Hint) ResolveDynamicNodeContent(DialogueNode node)
+        {
+            const string bfAlreadyText = "Погоди... Так вот же она - прямо рядом с тобой летает! Нажми [E] рядом со мной, чтобы показать её поближе.";
+            const string bfAlreadyHint = "Бабочка уже с тобой! Нажми [E] рядом с Плобом.";
+            bool hasBf = butterflyItem != null && butterflyItem.IsPickedUp;
+
+            return node.Id switch
+            {
+                "plob_hint_dap" when hasBf => (bfAlreadyText, bfAlreadyHint),
+                "plob_hint_dap" when IsButterflyNearDap() => (node.Text, node.Hint),
+                "plob_hint_dap" when IsButterflyNearNpc("Nano") => ("Хорошо. Кажется, она улетела куда-то в сторону Нано. Я буду ждать здесь.", "Ищи бабочку рядом с Нано (или голубую точку на мини-карте)."),
+                "plob_hint_dap" when IsButterflyNearNpc("Blim") => ("Хорошо. Кажется, она улетела куда-то в сторону Блима. Я буду ждать здесь.", "Ищи бабочку рядом с Блимом (или голубую точку на мини-карте)."),
+                "plob_hint_dap" => ("Хорошо. Я совсем потерял её из виду - она улетела куда-то по поляне. Я буду ждать здесь.", "Ищи голубую точку бабочки на мини-карте!"),
+                "plob_wait_or_follow" or "plob_follow" when hasBf => (bfAlreadyText, bfAlreadyHint),
+                "plob_help_dap" => ResolveHelpNode("Dap", "Дап", "оранжевый", "Дап оранжевый - на мини-карте он оранжевая точка. Сидит среди своих цветочков.", true, node.Hint),
+                "plob_help_nano" => ResolveHelpNode("Nano", "Нано", "жёлтый", node.Text, false, node.Hint),
+                "plob_help_blim" => ResolveHelpNode("Blim", "Блим", "розовый", node.Text, false, node.Hint),
+                _ => (node.Text, node.Hint)
+            };
+        }
+
+        private (string Text, string? Hint) ResolveHelpNode(string id, string ru, string color, string baseText, bool isDap, string? defaultHint)
+        {
+            CharacterRole? role = Engine?.GetChubikByName(id);
+            bool bfNear = isDap ? IsButterflyNearDap() : IsButterflyNearNpc(id);
+            if (role is not null && role.IsFound)
+                return ($"{ru} {color} - он уже вернулся на подиум{(bfNear ? ". Но на его поляне цветов, кажется, всё ещё кружится бабочка." : " регистрации.")}", $"{ru} уже на подиуме.");
+            if (role is not null && role.IsOffended)
+                return ($"{ru} {color}... {(bfNear ? "он обиделся и ушёл. Но возле его цветочков, кажется, кружится бабочка." : "но он обиделся и ушёл с карты.")}", $"{ru} покинул карту.");
+            if (!bfNear) return (baseText, defaultHint);
+            return (isDap
+                ? "Дап оранжевый - на мини-карте он оранжевая точка. Сидит на поляне цветов, и бабочка, кажется, где-то там."
+                : $"{baseText} Кстати, кажется, бабочка кружилась где-то рядом с ним.", defaultHint);
+        }
+
+        private bool IsButterflyNearDap()
+        {
+            if (butterflyItem == null || butterflyItem.IsPickedUp || butterflyItem.IsDelivered) return false;
+            if (_butterflySpawnedOnDapFlowers) return true;
+            if (dapFlowerMeadow != null && Vector2.Distance(butterflyItem.transform.position, dapFlowerMeadow.position) <= 6.5f)
+                return true;
+
+            ChubikNPC2D? dapNpc = FindNpcById("Dap");
+            CharacterRole? dapRole = Engine?.GetChubikByName("Dap");
+            return dapNpc != null && (dapRole is null || (!dapRole.IsFound && !dapRole.IsOffended)) &&
+                   Vector2.Distance(butterflyItem.transform.position, dapNpc.transform.position) <= 6.5f;
+        }
+
+        private bool IsButterflyNearNpc(string chubikId)
+        {
+            if (butterflyItem == null || butterflyItem.IsPickedUp || butterflyItem.IsDelivered) return false;
+            ChubikNPC2D? npc = FindNpcById(chubikId);
+            if (npc == null) return false;
+            CharacterRole? role = Engine?.GetChubikByName(chubikId);
+            if (role is not null && (role.IsFound || role.IsOffended)) return false;
+            return Vector2.Distance(butterflyItem.transform.position, npc.transform.position) <= 6.5f;
+        }
+
+        private ChubikNPC2D? FindNpcById(string chubikId)
+        {
+            if (allNpcs == null) return null;
+            for (int i = 0; i < allNpcs.Length; i++)
+                if (allNpcs[i] != null && allNpcs[i].ChubikId.Equals(chubikId, StringComparison.OrdinalIgnoreCase))
+                    return allNpcs[i];
+            return null;
+        }
+
         private void CloseQuickLine()
         {
-            FinishTyping();
-            _isQuickLineMode = false;
-            _dialogueClosedFrame = Time.frameCount;
-            IsDialogueOpen = false;
-            SetDialogueBoxVisible(false);
-
-            if (_pendingVictoryRecord is not null)
+            if (!IsDialogueOpen || !_isQuickLineMode || Time.frameCount <= _lastDialogueActionFrame) return;
+            _lastDialogueActionFrame = Time.frameCount;
+            try
             {
-                _isPlayingFinaleOutro = false;
-                GameRecord rec = _pendingVictoryRecord;
-                _pendingVictoryRecord = null;
-                ShowVictoryScreen(rec);
-                return;
+                FinishTyping();
+                _isQuickLineMode = false;
+                _dialogueClosedFrame = Time.frameCount;
+                IsDialogueOpen = false;
+                SetDialogueBoxVisible(false);
+
+                if (_pendingVictoryRecord is not null)
+                {
+                    _isPlayingFinaleOutro = false;
+                    GameRecord rec = _pendingVictoryRecord;
+                    _pendingVictoryRecord = null;
+                    ShowVictoryScreen(rec);
+                    return;
+                }
+                SetMovementLocked(_challengeMovementLocked);
             }
-            SetMovementLocked(_challengeMovementLocked);
+            catch (Exception ex)
+            {
+                ForceRecoverFromDialogueError("CloseQuickLine", ex);
+            }
         }
 
         private void CloseCurrentDialogue(bool activateQuest = false)
         {
-            FinishTyping();
             bool wasHelper = _isHelperDialogueMode;
+            ChubikNPC2D? npcToActivate = (activateQuest && !wasHelper) ? _activeNpc : null;
+
+            // Сначала полностью освобождаем диалоговое состояние и возвращаем управление игроку
+            FinishTyping();
             _isHelperDialogueMode = false;
-            if (activateQuest && !wasHelper && _activeNpc != null) _activeNpc.ActivateQuest();
             _activeCharacter = null;
             _activeNpc = null;
             _waitingForLinearAdvance = false;
             _activeChoiceCount = 0;
             _selectedChoiceIndex = 0;
             _dialogueClosedFrame = Time.frameCount;
+            _lastDialogueActionFrame = Time.frameCount;
             IsDialogueOpen = false;
             SetDialogueBoxVisible(false);
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
 
             if (wasHelper) Engine?.SetActiveChubik(null);
 
@@ -652,6 +1155,12 @@ namespace Chubiki.UnityBridge
                 return;
             }
             SetMovementLocked(_challengeMovementLocked);
+
+            if (npcToActivate != null)
+            {
+                try { npcToActivate.ActivateQuest(); }
+                catch (Exception ex) { Debug.LogWarning($"[StoryController] Ошибка активации квеста {npcToActivate.ChubikId}: {ex.Message}"); }
+            }
         }
 
         private void ShowVictoryScreen(GameRecord record)
@@ -752,10 +1261,11 @@ namespace Chubiki.UnityBridge
             _activeCharacter = null;
             _activeNpc = null;
             _pendingVictoryRecord = null;
-            _isQuickLineMode = _waitingForLinearAdvance = _challengeMovementLocked = _isHelperDialogueMode = false;
+            _isQuickLineMode = _waitingForLinearAdvance = _challengeMovementLocked = _isHelperDialogueMode = _pendingIntroDialogueAfterTutorial = false;
             _activeChoiceCount = 0;
             _selectedChoiceIndex = 0;
-            IsReadyForFinale = _isPlayingFinaleOutro = _inFinaleRange = IsDialogueOpen = false;
+            IsReadyForFinale = _isPlayingFinaleOutro = _inFinaleRange = IsDialogueOpen = IsTutorialOpen = false;
+            if (tutorialPanel != null) tutorialPanel.SetActive(false);
             HideFinaleBeacon();
         }
 
@@ -786,123 +1296,77 @@ namespace Chubiki.UnityBridge
         private void RandomizeChubikPositions()
         {
             if (allNpcs == null || allNpcs.Length == 0) return;
-
             var placed = new List<Vector2>(allNpcs.Length);
-            Vector2[] fallbackQuadrants = { new(-13f, -13f), new(13f, 13f), new(-13f, 13f), new(13f, -13f) };
-            // Перемешиваем резервные квадранты (Фишер — Йетс)
-            for (int i = fallbackQuadrants.Length - 1; i > 0; i--)
-            {
-                int j = UnityEngine.Random.Range(0, i + 1);
-                (fallbackQuadrants[i], fallbackQuadrants[j]) = (fallbackQuadrants[j], fallbackQuadrants[i]);
-            }
+            Vector2[] fallbacks = { new(-13f, -13f), new(13f, 13f), new(-13f, 13f), new(13f, -13f) };
+            for (int i = fallbacks.Length - 1; i > 0; i--) { int j = UnityEngine.Random.Range(0, i + 1); (fallbacks[i], fallbacks[j]) = (fallbacks[j], fallbacks[i]); }
 
             Vector2? podiumPos = registrationPodiumTransform != null ? (Vector2)registrationPodiumTransform.position : null;
             Vector2? spawnPos = playerTransform != null ? (Vector2)_playerSpawnPosition : null;
+
+            Vector2 PickFree(Vector2 fallback, int attempts, float minPodium, float minOthers)
+            {
+                for (int a = 0; a < attempts; a++)
+                {
+                    Vector2 c = new(UnityEngine.Random.Range(-17f, 17f), UnityEngine.Random.Range(-17f, 17f));
+                    if ((podiumPos.HasValue && Vector2.Distance(c, podiumPos.Value) < minPodium) ||
+                        (spawnPos.HasValue && Vector2.Distance(c, spawnPos.Value) < minPodium)) continue;
+                    bool clash = false;
+                    for (int p = 0; p < placed.Count; p++) if (Vector2.Distance(c, placed[p]) < minOthers) { clash = true; break; }
+                    if (!clash) return c;
+                }
+                return fallback;
+            }
 
             for (int i = 0; i < allNpcs.Length; i++)
             {
                 ChubikNPC2D? npc = allNpcs[i];
                 if (npc == null) continue;
-
-                Vector2 chosen = fallbackQuadrants[i % fallbackQuadrants.Length];
-                for (int attempt = 0; attempt < 40; attempt++)
-                {
-                    Vector2 candidate = new(UnityEngine.Random.Range(-17f, 17f), UnityEngine.Random.Range(-17f, 17f));
-                    if (podiumPos.HasValue && Vector2.Distance(candidate, podiumPos.Value) < 7.5f) continue;
-                    if (spawnPos.HasValue && Vector2.Distance(candidate, spawnPos.Value) < 7.5f) continue;
-
-                    bool tooClose = false;
-                    for (int p = 0; p < placed.Count; p++)
-                    {
-                        if (Vector2.Distance(candidate, placed[p]) < 9.0f) { tooClose = true; break; }
-                    }
-                    if (!tooClose) { chosen = candidate; break; }
-                }
-
+                Vector2 chosen = PickFree(fallbacks[i % fallbacks.Length], 40, 7.5f, 9.0f);
                 Vector3 prevPos = npc.transform.position;
                 npc.SetSpawnPosition(new Vector3(chosen.x, chosen.y, prevPos.z));
                 placed.Add(chosen);
-
                 if (npc.ChubikId.Equals("Dap", StringComparison.OrdinalIgnoreCase) && dapFlowerMeadow != null)
                     dapFlowerMeadow.position += npc.transform.position - prevPos;
             }
 
-            // Случайный спавн бабочки: 50% шанс сесть на один из цветков на полянке Дапа
-            if (butterflyItem != null)
+            _butterflySpawnedOnDapFlowers = false;
+            if (butterflyItem == null) return;
+            if (dapFlowerMeadow != null && dapFlowerMeadow.childCount > 0 && UnityEngine.Random.value < 0.5f)
             {
-                if (dapFlowerMeadow != null && dapFlowerMeadow.childCount > 0 && UnityEngine.Random.value < 0.5f)
-                {
-                    Transform flower = dapFlowerMeadow.GetChild(UnityEngine.Random.Range(0, dapFlowerMeadow.childCount));
-                    butterflyItem.SetSpawnPosition(flower.position + new Vector3(0f, 0.25f, 0f));
-                }
-                else
-                {
-                    Vector2 chosen = new(9f, -14f);
-                    for (int attempt = 0; attempt < 30; attempt++)
-                    {
-                        Vector2 candidate = new(UnityEngine.Random.Range(-17f, 17f), UnityEngine.Random.Range(-17f, 17f));
-                        if (podiumPos.HasValue && Vector2.Distance(candidate, podiumPos.Value) < 5.5f) continue;
-                        if (spawnPos.HasValue && Vector2.Distance(candidate, spawnPos.Value) < 5.5f) continue;
-
-                        bool tooClose = false;
-                        for (int p = 0; p < placed.Count; p++)
-                        {
-                            if (Vector2.Distance(candidate, placed[p]) < 3.5f) { tooClose = true; break; }
-                        }
-                        if (!tooClose) { chosen = candidate; break; }
-                    }
-                    butterflyItem.SetSpawnPosition(new Vector3(chosen.x, chosen.y, butterflyItem.transform.position.z));
-                }
+                butterflyItem.SetSpawnPosition(dapFlowerMeadow.GetChild(UnityEngine.Random.Range(0, dapFlowerMeadow.childCount)).position + new Vector3(0f, 0.25f, 0f));
+                _butterflySpawnedOnDapFlowers = true;
+            }
+            else
+            {
+                Vector2 chosen = PickFree(new Vector2(9f, -14f), 30, 5.5f, 3.5f);
+                butterflyItem.SetSpawnPosition(new Vector3(chosen.x, chosen.y, butterflyItem.transform.position.z));
             }
         }
 
-        private void SetHudVisible(bool visible)
+        private void SetHudVisible(bool visible) { if (hudRoot != null) hudRoot.SetActive(visible); if (hud != null) hud.SetVisible(visible); }
+        private void SetDialogueBoxVisible(bool visible) { if (!visible) FinishTyping(); if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(visible); }
+        private void SetChoiceButtonsVisible(bool s0, bool s1, bool s2 = false)
         {
-            if (hudRoot != null) hudRoot.SetActive(visible);
-            if (hud != null) hud.SetVisible(visible);
-        }
-
-        private void SetDialogueBoxVisible(bool visible)
-        {
-            if (!visible) FinishTyping();
-            if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(visible);
-        }
-
-        private void SetChoiceButtonsVisible(bool show0, bool show1, bool show2 = false)
-        {
-            if (choiceButton0 != null) choiceButton0.gameObject.SetActive(show0);
-            if (choiceButton1 != null) choiceButton1.gameObject.SetActive(show1);
-            if (choiceButton2 != null) choiceButton2.gameObject.SetActive(show2);
+            if (choiceButton0 != null) choiceButton0.gameObject.SetActive(s0);
+            if (choiceButton1 != null) choiceButton1.gameObject.SetActive(s1);
+            if (choiceButton2 != null) choiceButton2.gameObject.SetActive(s2);
         }
 
         private void LayoutActiveChoiceButtons(int count)
         {
             if (count == 3 && choiceButton0 != null && choiceButton1 != null && choiceButton2 != null)
             {
-                RectTransform? r0 = choiceButton0.GetComponent<RectTransform>();
-                RectTransform? r1 = choiceButton1.GetComponent<RectTransform>();
-                RectTransform? r2 = choiceButton2.GetComponent<RectTransform>();
+                RectTransform? r0 = choiceButton0.GetComponent<RectTransform>(), r1 = choiceButton1.GetComponent<RectTransform>(), r2 = choiceButton2.GetComponent<RectTransform>();
                 if (r0 == null || r1 == null || r2 == null) return;
-
                 const float gap = 28f, rowY = 48f;
-                float totalW = r0.sizeDelta.x + r1.sizeDelta.x + r2.sizeDelta.x + gap * 2f;
-                float x = -totalW * 0.5f;
+                float x = -(r0.sizeDelta.x + r1.sizeDelta.x + r2.sizeDelta.x + gap * 2f) * 0.5f;
                 r0.anchoredPosition = new Vector2(x + r0.sizeDelta.x * 0.5f, rowY); x += r0.sizeDelta.x + gap;
                 r1.anchoredPosition = new Vector2(x + r1.sizeDelta.x * 0.5f, rowY); x += r1.sizeDelta.x + gap;
                 r2.anchoredPosition = new Vector2(x + r2.sizeDelta.x * 0.5f, rowY);
                 return;
             }
-
-            if (choiceButton0 != null)
-            {
-                var r0 = choiceButton0.GetComponent<RectTransform>();
-                if (r0 != null) r0.anchoredPosition = new Vector2(0f, count == 1 ? 52f : 92f);
-            }
-            if (choiceButton1 != null)
-            {
-                var r1 = choiceButton1.GetComponent<RectTransform>();
-                if (r1 != null) r1.anchoredPosition = new Vector2(0f, 22f);
-            }
+            if (choiceButton0 != null) { RectTransform? b0 = choiceButton0.GetComponent<RectTransform>(); if (b0 != null) b0.anchoredPosition = new Vector2(0f, count == 1 ? 52f : 92f); }
+            if (choiceButton1 != null) { RectTransform? b1 = choiceButton1.GetComponent<RectTransform>(); if (b1 != null) b1.anchoredPosition = new Vector2(0f, 22f); }
         }
 
         private static void SetupChoiceButton(Button? btn, TMP_Text? label, List<DialogueChoice> choices, int index)
@@ -911,67 +1375,78 @@ namespace Chubiki.UnityBridge
             bool hasChoice = index < choices.Count;
             btn.gameObject.SetActive(hasChoice);
             if (!hasChoice || label == null) return;
-
             label.text = choices[index].Text;
             var rt = btn.GetComponent<RectTransform>();
             if (rt == null) return;
+            float maxW = rt.parent is RectTransform pr && pr != null && pr.rect.width > 200f ? pr.rect.width - 96f : 1500f;
+            rt.sizeDelta = new Vector2(Mathf.Clamp(label.GetPreferredValues(label.text, maxW - 56f, rt.sizeDelta.y).x + 64f, 260f, maxW), rt.sizeDelta.y);
+        }
 
-            var parentRt = rt.parent as RectTransform;
-            float maxW = parentRt != null && parentRt.rect.width > 200f ? parentRt.rect.width - 96f : 1500f;
-            float prefW = label.GetPreferredValues(label.text, maxW - 56f, rt.sizeDelta.y).x;
-            rt.sizeDelta = new Vector2(Mathf.Clamp(prefW + 64f, 260f, maxW), rt.sizeDelta.y);
+        private void CacheChoiceVisuals()
+        {
+            Button?[] btns = { choiceButton0, choiceButton1, choiceButton2 };
+            for (int i = 0; i < btns.Length; i++)
+            {
+                Button? btn = btns[i];
+                if (btn == null) continue;
+                Transform? bt = btn.transform.Find("BorderFrame");
+                _choiceVisuals[i] = (btn.GetComponent<Image>(), bt != null ? bt.GetComponent<Image>() : null);
+            }
         }
 
         private void HighlightSelectedChoice()
         {
-            ApplyChoiceHighlight(choiceButton0, _selectedChoiceIndex == 0);
-            ApplyChoiceHighlight(choiceButton1, _selectedChoiceIndex == 1);
-            ApplyChoiceHighlight(choiceButton2, _selectedChoiceIndex == 2);
-        }
-
-        private static void ApplyChoiceHighlight(Button? btn, bool selected)
-        {
-            if (btn == null) return;
-            var img = btn.GetComponent<Image>();
-            if (img != null) img.color = selected ? Color.white : new Color(0.84f, 0.84f, 0.84f, 0.90f);
-
-            Transform? borderTr = btn.transform.Find("BorderFrame");
-            if (borderTr != null)
+            for (int i = 0; i < _choiceVisuals.Length; i++)
             {
-                var borderImg = borderTr.GetComponent<Image>();
-                if (borderImg != null) borderImg.color = selected ? Color.white : new Color(1f, 1f, 1f, 0.45f);
+                bool selected = _selectedChoiceIndex == i;
+                var (img, bi) = _choiceVisuals[i];
+                if (img != null) img.color = selected ? Color.white : new Color(0.84f, 0.84f, 0.84f, 0.90f);
+                if (bi != null) bi.color = selected ? Color.white : new Color(1f, 1f, 1f, 0.45f);
             }
         }
 
         private static string FormatSpeaker(string speaker) => speaker.ToLowerInvariant() switch
         {
-            "plob" => "Плоб",
-            "blim" => "Блим",
-            "nano" => "Нано",
-            "dap" => "Дап",
-            "player" => "Ты",
-            "narrator" => "Рассказчик",
-            _ => speaker
+            "plob" => "Плоб", "blim" => "Блим", "nano" => "Нано", "dap" => "Дап", "player" => "Ты", "narrator" => "Рассказчик", _ => speaker
         };
 
         /// <summary>Цвета текста и плашки SpeakerBadge под полностью розовое диалоговое окно.</summary>
         private static (Color TextColor, Color BadgeColor) GetSpeakerPalette(string speaker) => speaker.ToLowerInvariant() switch
         {
             "plob" or "плоб" => (new Color(0.36f, 0.24f, 0.96f, 1f), Color.white),
-            "blim" or "блим" => (new Color(0.90f, 0.15f, 0.42f, 1f), Color.white),
+            "blim" or "блим" or "player" or "ты" => (new Color(0.90f, 0.15f, 0.42f, 1f), Color.white),
             "nano" or "нано" => (new Color(0.88f, 0.64f, 0.00f, 1f), Color.white),
             "dap" or "дап" => (new Color(0.91f, 0.32f, 0.04f, 1f), Color.white),
-            "player" or "ты" => (new Color(0.90f, 0.15f, 0.42f, 1f), Color.white),
             _ => (new Color(0.12f, 0.10f, 0.14f, 1f), Color.white)
         };
 
-        public void SetChallengeMovementLock(bool locked)
+        public void SetChallengeMovementLock(bool locked) { _challengeMovementLocked = locked; SetMovementLocked(locked || IsDialogueOpen || IsPaused); }
+        private void SetMovementLocked(bool locked) { if (playerMovement != null) playerMovement.CanMove = !locked; }
+#if !UNITY_EDITOR
+        /// <summary>Выставляет родное разрешение монитора (FullScreenWindow), перебивая старый кеш окна Unity.</summary>
+        private static void ApplyStartupResolution()
         {
-            _challengeMovementLocked = locked;
-            SetMovementLocked(locked || IsDialogueOpen || IsPaused);
+            int w = Display.main != null && Display.main.systemWidth > 0 ? Display.main.systemWidth : Screen.currentResolution.width;
+            int h = Display.main != null && Display.main.systemHeight > 0 ? Display.main.systemHeight : Screen.currentResolution.height;
+            if (w <= 0 || h <= 0) { w = 1920; h = 1080; }
+            Screen.SetResolution(w, h, FullScreenMode.FullScreenWindow);
         }
 
-        private void SetMovementLocked(bool locked) { if (playerMovement != null) playerMovement.CanMove = !locked; }
+        private static void ToggleFullscreenMode()
+        {
+            if (Screen.fullScreenMode != FullScreenMode.Windowed)
+            {
+                int nativeW = Display.main != null && Display.main.systemWidth > 0 ? Display.main.systemWidth : 1920;
+                int winW = Mathf.Clamp(nativeW - 160, 960, 1600);
+                int winH = Mathf.RoundToInt(winW * 9f / 16f);
+                Screen.SetResolution(winW, winH, FullScreenMode.Windowed);
+            }
+            else
+            {
+                ApplyStartupResolution();
+            }
+        }
+#endif
 
         public void ShowChallengeBanner(string title, string description) { if (hud != null) hud.UpdateHint($"{title}: {description}", true); }
         public void ShowChallengeMessage(string message, string? hint = null) { if (hud != null) hud.UpdateHint(hint ?? message, true); }
