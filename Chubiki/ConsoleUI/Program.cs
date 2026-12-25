@@ -88,16 +88,28 @@ namespace Chubiki.ConsoleUI
             try
             {
                 string playerName = InputValidator.ReadNonEmptyString("\nРегистрация — введите ваше имя");
-                DifficultyLevel difficulty = SelectDifficulty();
-
-                engine.StartNewSession(playerName, difficulty);
-                PlayDialogueScene(engine, renderer, "00_intro.json", activeCharacter: null);
+                GameSaveData? resumed = engine.TryResumeAccountSession(playerName);
+                if (resumed is not null)
+                {
+                    Console.WriteLine($"\nС возвращением, {engine.Player.Name}! Прогресс загружен из SQL ({engine.FoundCount}/4).");
+                    InputValidator.WaitForContinue();
+                }
+                else
+                {
+                    DifficultyLevel difficulty = SelectDifficulty();
+                    engine.StartNewSession(playerName, difficulty);
+                    engine.SaveProgressToSql();
+                    if (engine.IsReturningPlayer)
+                        Console.WriteLine($"\nС возвращением, {engine.Player.Name}! Начинаем новую партию.");
+                    PlayDialogueScene(engine, renderer, "00_intro.json", activeCharacter: null);
+                }
 
                 while (!engine.IsVictory && !engine.IsDefeat)
                 {
                     CharacterRole? chosen = SelectNextChubik(engine, renderer);
                     if (chosen is null)
                     {
+                        engine.SaveProgressToSql();
                         engine.StopSession();
                         return false;
                     }
@@ -155,6 +167,7 @@ namespace Chubiki.ConsoleUI
 
             if (character.IsOffended)
             {
+                if (!engine.IsDefeat) engine.SaveProgressToSql();
                 Console.WriteLine($"\n  {character.Name} обиделся и ушёл...");
                 InputValidator.WaitForContinue();
                 return false;
@@ -163,6 +176,7 @@ namespace Chubiki.ConsoleUI
             if (completed && !engine.IsDefeat)
             {
                 engine.MarkCharacterFound(character);
+                engine.SaveProgressToSql();
                 return true;
             }
 
@@ -244,6 +258,12 @@ namespace Chubiki.ConsoleUI
             string challengeId,
             CharacterRole character)
         {
+            if (challengeId is "PlobLeave" or "ChubikLeave")
+            {
+                engine.ForceOffendCharacter(character);
+                return false;
+            }
+
             ChallengeOutcome outcome = engine.ChallengeManager.Execute(
                 challengeId,
                 character,
@@ -275,7 +295,8 @@ namespace Chubiki.ConsoleUI
                 return true;
             }
 
-            engine.StopSession();
+            try { engine.FinalizeDefeatRecord(); }
+            catch (ChubikiGameException) { engine.StopSession(); }
             string reason = engine.GetDefeatReason() ?? "Неизвестная причина завершения.";
             renderer.ShowDefeatScreen(reason, engine);
             return false;

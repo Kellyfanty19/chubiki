@@ -69,6 +69,7 @@ namespace Chubiki.UnityBridge
         private bool _isQuickLineMode, _waitingForLinearAdvance, _challengeMovementLocked, _isPlayingFinaleOutro, _inFinaleRange, _isHelperDialogueMode, _pendingIntroDialogueAfterTutorial, _butterflySpawnedOnDapFlowers, _suppressGenericOffendLine;
         private GameObject? _finaleBeaconGo;
         private int _dialogueClosedFrame = -1, _dialogueOpenedFrame = -1, _tutorialOpenedFrame = -1, _lastDialogueActionFrame = -1, _selectedChoiceIndex, _activeChoiceCount;
+        private readonly (Image? Bg, Image? Border)[] _choiceVisuals = new (Image?, Image?)[3];
         private Vector3 _playerSpawnPosition = new Vector3(4.5f, -13.5f, 0f);
         private GameRecord? _pendingVictoryRecord;
 
@@ -81,6 +82,9 @@ namespace Chubiki.UnityBridge
 
         private void Awake()
         {
+#if !UNITY_EDITOR
+            ApplyStartupResolution();
+#endif
             // Синхронизируем физику и рендер на 60 Гц, чтобы убрать микрорывки при ходьбе
             QualitySettings.vSyncCount = 1;
             Application.targetFrameRate = 60;
@@ -108,6 +112,7 @@ namespace Chubiki.UnityBridge
             if (choiceButton0 != null) { DisableButtonNavigation(choiceButton0); choiceButton0.onClick.AddListener(() => SelectChoice(0)); }
             if (choiceButton1 != null) { DisableButtonNavigation(choiceButton1); choiceButton1.onClick.AddListener(() => SelectChoice(1)); }
             if (choiceButton2 != null) { DisableButtonNavigation(choiceButton2); choiceButton2.onClick.AddListener(() => SelectChoice(2)); }
+            CacheChoiceVisuals();
 
             if (challengeController == null) challengeController = FindAnyObjectByType<ChubikChallenge2D>();
             if (cameraFollow == null) cameraFollow = FindAnyObjectByType<CameraFollow2D>();
@@ -182,6 +187,14 @@ namespace Chubiki.UnityBridge
 
         private void Update()
         {
+#if !UNITY_EDITOR
+            // Переключение между полным экраном (родное разрешение) и окном 16:9 по F11 или Alt+Enter
+            if (Input.GetKeyDown(KeyCode.F11) ||
+                ((Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt)) && Input.GetKeyDown(KeyCode.Return)))
+            {
+                ToggleFullscreenMode();
+            }
+#endif
             // Пауза по Esc (если открыто обучение — Esc просто закрывает его)
             if (Input.GetKeyDown(KeyCode.Escape) && Engine is not null && Engine.IsSessionActive)
             {
@@ -1369,21 +1382,27 @@ namespace Chubiki.UnityBridge
             rt.sizeDelta = new Vector2(Mathf.Clamp(label.GetPreferredValues(label.text, maxW - 56f, rt.sizeDelta.y).x + 64f, 260f, maxW), rt.sizeDelta.y);
         }
 
-        private void HighlightSelectedChoice()
+        private void CacheChoiceVisuals()
         {
-            ApplyChoiceHighlight(choiceButton0, _selectedChoiceIndex == 0);
-            ApplyChoiceHighlight(choiceButton1, _selectedChoiceIndex == 1);
-            ApplyChoiceHighlight(choiceButton2, _selectedChoiceIndex == 2);
+            Button?[] btns = { choiceButton0, choiceButton1, choiceButton2 };
+            for (int i = 0; i < btns.Length; i++)
+            {
+                Button? btn = btns[i];
+                if (btn == null) continue;
+                Transform? bt = btn.transform.Find("BorderFrame");
+                _choiceVisuals[i] = (btn.GetComponent<Image>(), bt != null ? bt.GetComponent<Image>() : null);
+            }
         }
 
-        private static void ApplyChoiceHighlight(Button? btn, bool selected)
+        private void HighlightSelectedChoice()
         {
-            if (btn == null) return;
-            Image? img = btn.GetComponent<Image>();
-            if (img != null) img.color = selected ? Color.white : new Color(0.84f, 0.84f, 0.84f, 0.90f);
-            Transform? bt = btn.transform.Find("BorderFrame");
-            Image? bi = bt != null ? bt.GetComponent<Image>() : null;
-            if (bi != null) bi.color = selected ? Color.white : new Color(1f, 1f, 1f, 0.45f);
+            for (int i = 0; i < _choiceVisuals.Length; i++)
+            {
+                bool selected = _selectedChoiceIndex == i;
+                var (img, bi) = _choiceVisuals[i];
+                if (img != null) img.color = selected ? Color.white : new Color(0.84f, 0.84f, 0.84f, 0.90f);
+                if (bi != null) bi.color = selected ? Color.white : new Color(1f, 1f, 1f, 0.45f);
+            }
         }
 
         private static string FormatSpeaker(string speaker) => speaker.ToLowerInvariant() switch
@@ -1403,6 +1422,32 @@ namespace Chubiki.UnityBridge
 
         public void SetChallengeMovementLock(bool locked) { _challengeMovementLocked = locked; SetMovementLocked(locked || IsDialogueOpen || IsPaused); }
         private void SetMovementLocked(bool locked) { if (playerMovement != null) playerMovement.CanMove = !locked; }
+#if !UNITY_EDITOR
+        /// <summary>Выставляет родное разрешение монитора (FullScreenWindow), перебивая старый кеш окна Unity.</summary>
+        private static void ApplyStartupResolution()
+        {
+            int w = Display.main != null && Display.main.systemWidth > 0 ? Display.main.systemWidth : Screen.currentResolution.width;
+            int h = Display.main != null && Display.main.systemHeight > 0 ? Display.main.systemHeight : Screen.currentResolution.height;
+            if (w <= 0 || h <= 0) { w = 1920; h = 1080; }
+            Screen.SetResolution(w, h, FullScreenMode.FullScreenWindow);
+        }
+
+        private static void ToggleFullscreenMode()
+        {
+            if (Screen.fullScreenMode != FullScreenMode.Windowed)
+            {
+                int nativeW = Display.main != null && Display.main.systemWidth > 0 ? Display.main.systemWidth : 1920;
+                int winW = Mathf.Clamp(nativeW - 160, 960, 1600);
+                int winH = Mathf.RoundToInt(winW * 9f / 16f);
+                Screen.SetResolution(winW, winH, FullScreenMode.Windowed);
+            }
+            else
+            {
+                ApplyStartupResolution();
+            }
+        }
+#endif
+
         public void ShowChallengeBanner(string title, string description) { if (hud != null) hud.UpdateHint($"{title}: {description}", true); }
         public void ShowChallengeMessage(string message, string? hint = null) { if (hud != null) hud.UpdateHint(hint ?? message, true); }
         public int AskChallengeOption(string prompt, IReadOnlyList<string> options) => 0;

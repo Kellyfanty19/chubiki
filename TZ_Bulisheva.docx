@@ -43,3 +43,66 @@ F5 | Разгон на Shift | Желательно | Удержание Shift �
 F6 | Анти-софтлок защита (try/catch + watchdog) | Обязательно | При паузе, спаме кнопок или ошибке диалога управление гарантированно возвращается игроку; 4-й Чубик доходит до подиума | v0.8
 F7 | SQLite-аккаунты, сохранения и Топ-100 | Обязательно | Таблицы Players, GameRecords, GameSaves; одинаковый логин в любом регистре входит в тот же аккаунт; fallback в records.txt | v0.8
 F8 | Регламент R1–R10 и Pure C# ядро | Обязательно | Изолированные Models/Systems/Exceptions без зависимостей от UnityEngine, сборка 0 ошибок, зеркалирование в UnityProject | v0.8
+
+5.5 Экраны
+Поток экранов (Unity 2D):
+Заставка / Главное меню (MainMenu: фон с 4 Чубиками и 4 фиксированные кнопки Play, Rules, Saves, Exit)
+  → Выбор сложности (DifficultySelectPanel: Easy / Medium / Hard)
+  → Интро и регистрация (IntroRegistrationPanel: разлёт 4 Чубиков, пропуск на [Space], поле логина и декоративный авто-ввод пароля «********»)
+  → Предтуториал (TutorialPanel «КАК ИГРАТЬ»: управление WASD, Shift, E, ↑/↓+Enter, мини-карта, настроение, M, Esc)
+  → Игровой экран (карта 44×44, игрок, 4 Чубика, полянка Дапа, бабочка; сверху слева — мини-карта и подсказки; сверху справа — градиент настроения и таймер; снизу — розовое диалоговое окно с печатной машинкой и до 3 кнопок ответа)
+  → Пауза ([Esc]: Продолжить, Рекорды, В главное меню, Выход — с автосохранением в SQLite)
+  → Финал на подиуме (05_outro.json при 4/4 или краткий эпилог для 3/4, 2/4, 1/4)
+  → Экран победы / поражения (заголовок концовки, описание, время, ник, сложность, оставшиеся маскоты)
+  → Таблица рекордов (SavesPanel: прокручиваемая таблица до 100 записей из SQLite, кнопка «Назад»).
+
+Поток экранов (Консоль .NET):
+Заставка (название, автор, цель) → Главное меню (1. Новая игра / 2. Правила / 3. Таблица рекордов / 0. Выход) → Ввод ника и загрузка SQL-сохранения (или выбор сложности) → Интро (00_intro.json) → Карта Чубиков ([ИЩЕМ] / [НАЙДЕН] / [УШЁЛ]) → Диалоги и мини-испытания → Финал (Победа 4/4–1/4 или Поражение 0/4) → Топ рекордов → Возврат в меню.
+
+5.6 Требования R1–R10 в моей игре
+Код | Требование | Как реализовано в Chubiki
+R1 | Меню и игровой цикл | MainMenuController2D, StoryController и ConsoleUI/Program.cs: 4 пункта меню, цикл до 4 разрешённых Чубиков (победа 4/4–1/4), поражения (0/4) или выхода (0 / Esc → меню)
+R2 | Проверка ввода | InputValidator.cs (int.TryParse, диапазон [min..max], непустая строка имени); в Unity — проверка пустого логина в OnConfirmLoginClicked() и границ индекса в SelectChoice()
+R3 | Методы | Program.Main() вызывает только 4 метода; в проекте десятки методов с параметрами и return: ConfigureConsoleEncoding(), CreateGameEngine(), RunMainMenuLoop(), ResolveDialogueChoice(), TryResumeAccountSession() и др.
+R4 | Массив / список | List<CharacterRole> Chubiks, List<DialogueNode>, List<DialogueChoice>, List<GameRecord>, FixedButtonRect[] MainMenuButtonLayout, массивы дорожек и реплик в ChubikChallenge2D
+R5 | Классы | 13 моделей в Models/: Player, CharacterRole, SeriousCharacter, ComicCharacter, GameRecord, GameSaveData, UserAccount, DialogueScene/Node/Choice и др. (закрытые поля, валидируемые свойства, конструкторы)
+R6 | Наследование | Абстрактный CharacterRole → наследники SeriousCharacter (Плоб, Блим) и ComicCharacter (Нано, Дап) с override Greet(), ReactToChoice(), RunChallenge() в общем List<CharacterRole>
+R7 | Исключения | Собственное исключение ChubikiGameException; try/catch в DialogueManager, RecordManager, SqliteDatabaseStore, Program, StoryController (+ ForceRecoverFromDialogueError и watchdog), ChubikNPC2D, ButterflyPickup2D, ChubikChallenge2D
+R8 | Сохранение | SQLite chubiki.db (таблицы Players, GameRecords, GameSaves — вход в тот же аккаунт по нику без учёта регистра кириллицы, Топ-100) + резервный файл records.txt (RecordManager)
+R9 | Сложность | DifficultyLevel + DifficultySettings: Easy (настроение 65, терпение 5, штрафы ×1.0, 50% смягчение на грубый ответ), Medium (55, 4, ×1.4), Hard (45, 3, ×1.8, 50% сомнение на добрый ответ, подсказки скрываются ниже 45)
+R10 | Документы | TZ_Bulisheva.docx (разделы 5.1–5.9), CHANGELOG.txt (v0.1–v0.8), TESTS_Bulisheva.docx (12 тест-кейсов), README.txt, README.md и подробный разбор GUIDE_CSHARP_SQL_TZ.md
+
+5.7 Список задач
+Задача | Версия | Статус
+Создать проект Chubiki.csproj, заставку и Pure C# структуру | v0.1 | Готово
+Главное меню, игровой цикл, InputValidator (R1, R2) | v0.2 | Готово
+Регистрация, настроение, Stopwatch, ветки Плоба | v0.3 | Готово
+Вынести логику из Main() в отдельные методы (R3) | v0.4 | Готово
+JSON-диалоги в Data/Dialogues/ и списки объектов (R4) | v0.5 | Готово
+Классы Player, CharacterRole, GameRecord и GameEngine (R5) | v0.6–v0.7 | Готово
+Наследники SeriousCharacter / ComicCharacter с override (R6) | v0.8 | Готово
+Исключение ChubikiGameException и try/catch (R7) | v0.9 | Готово
+Сохранение рекордов (RecordManager + SQLite) (R8) | v0.10 | Готово
+Уровни сложности Easy / Medium / Hard (R9) | v0.11 | Готово
+Интеграция Unity 6.7, 2D-мир, 4 мини-испытания, HUD, меню | v0.12 | Готово
+Доработка по отзывам тестировщиков (строки 1–7), предтуториал, Shift, try/catch watchdog, SQL GameSaves, документация v0.8 | v0.8 (текущий тег) | Готово
+Финальная пересборка Linux-билда в Unity и отправка в GitHub | v1.0 | Сделать
+
+5.8 Риски
+Риск (что может не получиться) | Как решено / план обхода
+На устройстве недоступна системная библиотека libsqlite3 | В SqliteDatabaseStore добавлена обёртка WithDb с try/catch и автоматическим переключением на резервный records.txt
+Софтлок при спаме кнопок, паузе Esc во время диалога или ошибке в NPC | Отключена стандартная навигация EventSystem на кнопках выбора, добавлены _lastDialogueActionFrame, фикс HidePauseMenu(), try/catch, ForceRecoverFromDialogueError() и watchdog в StoryController.Update()
+Слишком высокая сложность прохождения на Hard (особенно у Блима) | Добавлены 3 уровня сложности (Easy с 50% смягчением, Medium, Hard); таймер-лимит 180 с отключён, чтобы можно было спокойно читать новеллу
+Несовпадение новых веток JSON между Unity 2D и консольной версией | В ChallengeManager добавлены ветки PlobFollow, PlobLeave, ChubikLeave; консоль и Unity работают от одного Pure C# ядра с автоматической проверкой зеркалирования (ALL_MIRRORS_OK)
+Ошибки в кириллическом логине при входе в SQL-аккаунт | Встроенный LOWER() SQLite не поддерживает кириллицу — сравнение ников без учёта регистра вынесено в C# (StringComparison.OrdinalIgnoreCase)
+
+5.9 Замечания по ТЗ
+Раздел | Что не так / отзыв | Как исправлено | Исправлено
+5.2 / F3 | Строка 1 (Аружан): во время квеста Дапа мешали другие чубики, холмы исчезали | Добавлены IsAnySpatialChallengeActive, блокировка [E] на чужих NPC и точечная отмена CancelChallengeFor(id) | да
+5.2 / F3 | Строка 2 (Алиса): квест бабочки перехватывался Плобом | Дистанция следования Плоба увеличена до 4.1f (2.1f с бабочкой), добавлен арбитр [E] и яркий ButterflyDot | да
+5.3 / F4 | Строки 3 и 5 (Самир, Милара): не хватало обучения управлению | Добавлена карточка предтуториала «КАК ИГРАТЬ» при старте новой игры | да
+5.3 / F5 | Пожелание (Матвей): добавить скорости передвижения | Добавлен плавный разгон на Shift (×1.65) и строка о нём в обучении и правилах | да
+5.5 / F1 | Строка 6 (Сырым): GUI в начале забагало | Скрытие ChoiceBtn_0..2 до показа интро, очистка стартовых панелей и константные якоря MainMenuButtonLayout | да
+5.2 / F6 | Строка 7 (Мирас): завис последний чубик; добавить try/catch | Блок движения на подиум вынесен выше раннего выхода IsReadyForFinale; добавлены try/catch и watchdog | да
+5.4 / F7 | Пожелание: сохранять прогресс игры в SQL и входить по тому же логину | Добавлена таблица GameSaves, upsert автосохранения и регистронезависимый вход по кириллице и латинице | да
+5.x | (Место для замечаний преподавателя при проверке ТЗ) | — | —
