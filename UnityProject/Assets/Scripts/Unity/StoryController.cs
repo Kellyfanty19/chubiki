@@ -68,7 +68,7 @@ namespace Chubiki.UnityBridge
         private ChubikNPC2D? _activeNpc;
         private bool _isQuickLineMode, _waitingForLinearAdvance, _challengeMovementLocked, _isPlayingFinaleOutro, _inFinaleRange, _isHelperDialogueMode, _pendingIntroDialogueAfterTutorial, _butterflySpawnedOnDapFlowers, _suppressGenericOffendLine;
         private GameObject? _finaleBeaconGo;
-        private int _dialogueClosedFrame = -1, _dialogueOpenedFrame = -1, _tutorialOpenedFrame = -1, _lastDialogueActionFrame = -1, _selectedChoiceIndex, _activeChoiceCount;
+        private int _dialogueClosedFrame = -1, _dialogueOpenedFrame = -1, _tutorialOpenedFrame = -1, _lastDialogueActionFrame = -1, _selectedChoiceIndex, _activeChoiceCount, _lastChoiceMoodDelta;
         private readonly (Image? Bg, Image? Border)[] _choiceVisuals = new (Image?, Image?)[3];
         private Vector3 _playerSpawnPosition = new Vector3(4.5f, -13.5f, 0f);
         private GameRecord? _pendingVictoryRecord;
@@ -467,6 +467,7 @@ namespace Chubiki.UnityBridge
             IsPaused = true;
             Engine.PauseTimer();
             SaveProgressToSql();
+            ChubikiAudioManager2D.Instance?.StopChubikVoice();
             SetMovementLocked(true);
             Time.timeScale = 0f;
             if (mainMenu != null) mainMenu.ShowPauseMenu();
@@ -487,6 +488,7 @@ namespace Chubiki.UnityBridge
         public void ReturnToMainMenu()
         {
             SaveProgressToSql();
+            ChubikiAudioManager2D.Instance?.StopChubikVoice();
             ResetSessionFlags(stopEngine: true);
             SetDialogueBoxVisible(false);
             SetMovementLocked(true);
@@ -513,7 +515,11 @@ namespace Chubiki.UnityBridge
             SetMovementLocked(true);
             SetHudVisible(false);
             SetDialogueBoxVisible(false);
-            if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayOffended();
+            if (ChubikiAudioManager2D.Instance != null)
+            {
+                ChubikiAudioManager2D.Instance.StopChubikVoice();
+                ChubikiAudioManager2D.Instance.PlayOffended();
+            }
             if (mainMenu != null) mainMenu.ShowDefeatMenu(reason);
             if (flowchart != null) flowchart.ExecuteIfHasBlock("OnDefeat");
         }
@@ -661,6 +667,7 @@ namespace Chubiki.UnityBridge
             _activeCharacter = null;
             _dialogueClosedFrame = Time.frameCount;
             _lastDialogueActionFrame = Time.frameCount;
+            _lastChoiceMoodDelta = 0;
 
             SetDialogueBoxVisible(false);
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
@@ -668,7 +675,7 @@ namespace Chubiki.UnityBridge
             SetMovementLocked(_challengeMovementLocked);
         }
 
-        public void ShowQuickDialogueLine(string speaker, string message)
+        public void ShowQuickDialogueLine(string speaker, string message, ChubikVoiceMood voiceMood = ChubikVoiceMood.Normal)
         {
             try
             {
@@ -684,6 +691,7 @@ namespace Chubiki.UnityBridge
                 if (dialogueSpeakerText != null) dialogueSpeakerText.text = speaker;
                 ApplySpeakerStyle(speaker);
                 StartTypewriter(message);
+                ChubikiAudioManager2D.Instance?.PlayChubikVoice(speaker, voiceMood);
                 if (dialogueNextHintText != null) dialogueNextHintText.text = "[E / Пробел] Закрыть";
                 SetChoiceButtonsVisible(false, false, false);
                 if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
@@ -736,6 +744,7 @@ namespace Chubiki.UnityBridge
                 _lastDialogueActionFrame = Time.frameCount;
                 _isQuickLineMode = false;
                 _isHelperDialogueMode = false;
+                _lastChoiceMoodDelta = 0;
                 SetMovementLocked(true);
                 DisplayNode(startNode);
             }
@@ -763,6 +772,7 @@ namespace Chubiki.UnityBridge
                 _lastDialogueActionFrame = Time.frameCount;
                 _isQuickLineMode = false;
                 _isHelperDialogueMode = true;
+                _lastChoiceMoodDelta = 0;
                 SetMovementLocked(true);
                 DisplayNode(startNode);
             }
@@ -819,6 +829,7 @@ namespace Chubiki.UnityBridge
                 FinishTyping();
                 CharacterRole? currentRole = _activeCharacter;
                 var (nextNode, choice, actualMoodDelta, triggerChallenge, psychologyNote) = Engine.ResolveDialogueChoice(choiceIndex);
+                _lastChoiceMoodDelta = actualMoodDelta;
 
                 // Положительный выбор переключает Чубика на обычный радостный спрайт, отрицательный — на грустный (sad)
                 if (_activeNpc != null)
@@ -971,7 +982,7 @@ namespace Chubiki.UnityBridge
                     ShowQuestStatus($"{FormatSpeaker(offendedRole.Name)} обиделся и ушёл с карты...");
                 return;
             }
-            ShowQuickDialogueLine(FormatSpeaker(offendedRole.Name), "Мне слишком обидно... Я ухожу и больше не вернусь.");
+            ShowQuickDialogueLine(FormatSpeaker(offendedRole.Name), "Мне слишком обидно... Я ухожу и больше не вернусь.", ChubikVoiceMood.Sad);
         }
 
         private void OnSpatialChallengeFinished(bool success, int moodDelta)
@@ -998,6 +1009,8 @@ namespace Chubiki.UnityBridge
             if (dialogueSpeakerText != null) dialogueSpeakerText.text = FormatSpeaker(node.Speaker);
             ApplySpeakerStyle(node.Speaker);
             StartTypewriter(resolvedText);
+            ChubikiAudioManager2D.Instance?.PlayChubikVoice(node.Speaker, ResolveChubikVoiceMood(node));
+            _lastChoiceMoodDelta = 0;
 
             if (node.HasChoices)
             {
@@ -1140,6 +1153,7 @@ namespace Chubiki.UnityBridge
             _selectedChoiceIndex = 0;
             _dialogueClosedFrame = Time.frameCount;
             _lastDialogueActionFrame = Time.frameCount;
+            _lastChoiceMoodDelta = 0;
             IsDialogueOpen = false;
             SetDialogueBoxVisible(false);
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
@@ -1198,9 +1212,28 @@ namespace Chubiki.UnityBridge
             dialogueBodyText.maxVisibleCharacters = visible;
             if (visible > 0 && visible % 3 == 0 && visible <= _currentTypingText.Length && !char.IsWhiteSpace(_currentTypingText[visible - 1]))
             {
-                if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayTypeBlip(_currentSpeakerKey);
+                if (ChubikiAudioManager2D.Instance != null && !ChubikiAudioManager2D.Instance.IsChubikVoicePlaying)
+                    ChubikiAudioManager2D.Instance.PlayTypeBlip(_currentSpeakerKey);
             }
             if (visible >= _typeTotalChars) FinishTyping();
+        }
+
+        private ChubikVoiceMood ResolveChubikVoiceMood(DialogueNode node)
+        {
+            string id = (node.Id ?? string.Empty).ToLowerInvariant();
+            bool isHurtLeave = id.Contains("_hurt_leave");
+
+            if (id.Contains("_offended") || id.Contains("_refused_wall") || id.Contains("_gaze_tense")
+                || (!isHurtLeave && _activeCharacter is not null && (_activeCharacter.IsOffended || _activeCharacter.Mood <= 25))
+                || _lastChoiceMoodDelta <= -20)
+                return ChubikVoiceMood.Angry;
+
+            if (isHurtLeave || id.Contains("_persuade") || id.Contains("_feelings_guarded") || id.Contains("_hills_warn")
+                || _lastChoiceMoodDelta < 0
+                || (_activeCharacter is not null && _activeCharacter.Mood <= 42))
+                return ChubikVoiceMood.Sad;
+
+            return ChubikVoiceMood.Normal;
         }
 
         /// <summary>Темп печати реплики: Плоб говорит медленно и с паузами, Нано - быстро и бойко.</summary>
@@ -1237,6 +1270,7 @@ namespace Chubiki.UnityBridge
             _typeTotalChars = 0;
             _lastVisibleChars = int.MaxValue;
             if (dialogueBodyText != null) dialogueBodyText.maxVisibleCharacters = int.MaxValue;
+            ChubikiAudioManager2D.Instance?.StopChubikVoice();
         }
 
         private void ApplySpeakerStyle(string speaker)
@@ -1264,6 +1298,7 @@ namespace Chubiki.UnityBridge
             _isQuickLineMode = _waitingForLinearAdvance = _challengeMovementLocked = _isHelperDialogueMode = _pendingIntroDialogueAfterTutorial = false;
             _activeChoiceCount = 0;
             _selectedChoiceIndex = 0;
+            _lastChoiceMoodDelta = 0;
             IsReadyForFinale = _isPlayingFinaleOutro = _inFinaleRange = IsDialogueOpen = IsTutorialOpen = false;
             if (tutorialPanel != null) tutorialPanel.SetActive(false);
             HideFinaleBeacon();

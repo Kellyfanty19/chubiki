@@ -1,4 +1,4 @@
-ТЗ проекта «Чубики» (Chubiki) — актуально на версию v0.8 (24.12.2026)
+ТЗ проекта «Чубики» (Chubiki) — актуально на версию v1.0 (27.12.2026)
 
 5.1 Общие сведения
 Название игры: Чубики
@@ -70,7 +70,40 @@ R6 | Наследование | Абстрактный CharacterRole → нас�
 R7 | Исключения | Собственное исключение ChubikiGameException; try/catch в DialogueManager, RecordManager, SqliteDatabaseStore, Program, StoryController (+ ForceRecoverFromDialogueError и watchdog), ChubikNPC2D, ButterflyPickup2D, ChubikChallenge2D
 R8 | Сохранение | SQLite chubiki.db (таблицы Players, GameRecords, GameSaves — вход в тот же аккаунт по нику без учёта регистра кириллицы, Топ-100) + резервный файл records.txt (RecordManager)
 R9 | Сложность | DifficultyLevel + DifficultySettings: Easy (настроение 65, терпение 5, штрафы ×1.0, 50% смягчение на грубый ответ), Medium (55, 4, ×1.4), Hard (45, 3, ×1.8, 50% сомнение на добрый ответ, подсказки скрываются ниже 45)
-R10 | Документы | TZ_Bulisheva.docx (разделы 5.1–5.9), CHANGELOG.txt (v0.1–v0.8), TESTS_Bulisheva.docx (12 тест-кейсов), README.txt, README.md и подробный разбор GUIDE_CSHARP_SQL_TZ.md
+R10 | Документы | TZ_Bulisheva.docx (разделы 5.1–5.9 + ER-диаграмма), CHANGELOG.txt (v0.1–v1.0, включая v0.7 БД), TESTS_Bulisheva.docx (12 тест-кейсов), db.sql, README.txt, README.md и подробный разбор GUIDE_CSHARP_SQL_TZ.md
+
+5.6.1 ER-диаграмма базы данных (chubiki.db / db.sql)
+```text
+┌──────────────────────────────────┐
+│            Players               │
+├──────────────────────────────────┤
+│ PK  Id          INTEGER (AUTO)   │
+│ UQ  Nickname    TEXT NOT NULL    │
+│     CreatedAt   TEXT NOT NULL    │
+└───────────┬──────────────┬───────┘
+            │              │
+      1 ────< N      1 ──── 1
+            │              │
+            ▼              ▼
+┌─────────────────────────────────────────┐   ┌──────────────────────────────────────────┐
+│              GameRecords                │   │                GameSaves                 │
+├─────────────────────────────────────────┤   ├──────────────────────────────────────────┤
+│ PK     Id           INTEGER (AUTO)      │   │ PK,FK  PlayerId           INTEGER        │
+│ FK     PlayerId     INTEGER NOT NULL    │   │        Difficulty         TEXT NOT NULL  │
+│        TimeSeconds  REAL NOT NULL       │   │        ElapsedSeconds     REAL NOT NULL  │
+│        FinalMood    INTEGER NOT NULL    │   │        PlayerMood         INTEGER        │
+│        Difficulty   TEXT NOT NULL       │   │        ButterflyPickedUp  INTEGER (0/1)  │
+│        PlayedAt     TEXT NOT NULL       │   │        ButterflyDelivered INTEGER (0/1)  │
+│        FoundCount   INTEGER DEFAULT 4   │   │        ChubikStates       TEXT NOT NULL  │
+│        EndingTitle  TEXT NOT NULL       │   │        SavedAt            TEXT NOT NULL  │
+└─────────────────────────────────────────┘   └──────────────────────────────────────────┘
+```
+Связи:
+• `Players.Id` (1) ──< `GameRecords.PlayerId` (N): у одного игрока может быть много завершённых партий в таблице рекордов.
+• `Players.Id` (1) ─── `GameSaves.PlayerId` (1): у одного игрока не более одного активного сохранения (upsert при паузе/выходе, удаление после финала).
+Индексы:
+• `idx_game_records_player` — `GameRecords(PlayerId)` (быстрая выборка партий игрока).
+• `idx_game_records_rank` — `GameRecords(FoundCount DESC, TimeSeconds ASC, FinalMood DESC)` (быстрая сортировка Топ-100).
 
 5.7 Список задач
 Задача | Версия | Статус
@@ -86,7 +119,7 @@ JSON-диалоги в Data/Dialogues/ и списки объектов (R4) | v
 Уровни сложности Easy / Medium / Hard (R9) | v0.11 | Готово
 Интеграция Unity 6.7, 2D-мир, 4 мини-испытания, HUD, меню | v0.12 | Готово
 Доработка по отзывам тестировщиков (строки 1–7), предтуториал, Shift, try/catch watchdog, SQL GameSaves, документация v0.8 | v0.8 (текущий тег) | Готово
-Финальная пересборка Linux-билда в Unity и отправка в GitHub | v1.0 | Сделать
+Добавить спрайт главного игрока, финальная пересборка Linux-билда в Unity и релиз v1.0 | v1.0 | Готово
 
 5.8 Риски
 Риск (что может не получиться) | Как решено / план обхода

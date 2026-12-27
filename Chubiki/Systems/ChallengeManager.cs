@@ -86,18 +86,22 @@ namespace Chubiki.Systems
                 "Испытание Блима: Сквозь «хмурю»",
                 $"Вокруг Блима кружит розовая буря. Он требует: «Я же тебе показываю! Смотри куда я смотрю!». Порог терпения: {patience}.");
 
-            var steps = new (string Signal, int TargetIndex, string Hint)[]
+            var allSteps = new (string Signal, int TargetIndex, string Hint)[]
             {
                 ("Блим резко повернулся в сторону тихого сквозняка ВЛЕВО. «Смотри туда!»", 0, "Стрелка взгляда Блима: ВЛЕВО."),
                 ("Розовый шлейф тянется ВПРАВО, туда, где светлее. «Я же тебе показываю!»", 2, "Стрелка взгляда Блима: ВПРАВО."),
-                ("Блим прищурился и уставился прямо ВПЕРЁД — пространство готово раскрыться.", 1, "Стрелка взгляда Блима: ПРЯМО.")
+                ("Блим прищурился и уставился прямо ВПЕРЁД — пространство готово раскрыться.", 1, "Стрелка взгляда Блима: ПРЯМО."),
+                ("Блим качнул головой ВЛЕВО: «Ты вообще следишь за мной?!»", 0, "Стрелка взгляда Блима: ВЛЕВО."),
+                ("Финальный резкий взгляд ВПРАВО — поймай его прямо сейчас!", 2, "Стрелка взгляда Блима: ВПРАВО.")
             };
+            int stepCount = difficulty.Level switch { DifficultyLevel.Easy => 3, DifficultyLevel.Hard => 5, _ => 4 };
 
             string[] gazeOptions = { "Повернуться влево", "Смотреть прямо", "Повернуться вправо" };
             int mistakes = 0;
 
-            foreach (var (signal, targetIndex, hint) in steps)
+            for (int i = 0; i < stepCount; i++)
             {
+                var (signal, targetIndex, hint) = allSteps[i];
                 prompt.ShowChallengeMessage(signal, hint);
                 int choice = prompt.AskChallengeOption("Куда ты поворачиваешься?", gazeOptions);
 
@@ -183,11 +187,13 @@ namespace Chubiki.Systems
                 "Испытание Дапа: Холмы на белом пути",
                 "Дап в отличном настроении, но по дороге к друзьям прямо под ногами вырастают белые холмы!");
 
-            var hills = new (string EventText, int BestOption, string Hint)[]
+            var allHills = new (string EventText, int BestOption, string Hint)[]
             {
                 ("Перед вами вырос первый высокий холм! Дап радостно перекатывается: «Вместе мы справимся!»", 0, "Поддержи Дапа и перекатитесь вместе."),
-                ("Сразу два холма перекрыли тропинку к регистрации!", 1, "Синхронный прыжок с Дапом даст ускорение.")
+                ("Сразу два холма перекрыли тропинку к регистрации!", 1, "Синхронный прыжок с Дапом даст ускорение."),
+                ("Последний крутой холм прямо у подиума — Дап подмигивает тебе!", 0, "Перекатитесь вместе, чтобы не сбавлять темп.")
             };
+            int hillCount = difficulty.Level == DifficultyLevel.Hard ? 3 : 2;
 
             string[] options =
             {
@@ -197,8 +203,9 @@ namespace Chubiki.Systems
             };
 
             int stumbles = 0;
-            foreach (var (eventText, bestOption, hint) in hills)
+            for (int i = 0; i < hillCount; i++)
             {
+                var (eventText, bestOption, hint) = allHills[i];
                 prompt.ShowChallengeMessage(eventText, difficulty.AlwaysShowHints ? hint : null);
                 int choice = prompt.AskChallengeOption("Как преодолеть холм?", options);
 

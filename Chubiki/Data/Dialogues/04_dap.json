@@ -21,6 +21,8 @@
         {
           "text": "Какие яркие цветочки! Кому-то собираешь?",
           "nextNodeId": "dap_flowers_talk",
+          "persuadeNextNodeId": "dap_persuade",
+          "persuadeMoodDelta": -12,
           "isNegative": false,
           "moodDelta": 10,
           "triggerChallengeId": null
@@ -61,8 +63,9 @@
         {
           "text": "Забудь про цветочки. Только время тратим.",
           "nextNodeId": "dap_persuade",
+          "gracefulNextNodeId": "dap_friendship",
           "isNegative": true,
-          "canBeForgivenOnEasy": false,
+          "canBeForgivenOnEasy": true,
           "moodDelta": -18,
           "triggerChallengeId": null
         }

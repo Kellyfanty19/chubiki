@@ -21,6 +21,8 @@
         {
           "text": "...*промолчать и посмотреть на него*",
           "nextNodeId": "blim_feelings_open",
+          "persuadeNextNodeId": "blim_persuade",
+          "persuadeMoodDelta": -12,
           "isNegative": false,
           "moodDelta": 10,
           "triggerChallengeId": null

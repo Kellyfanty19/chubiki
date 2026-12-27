@@ -19,6 +19,11 @@ namespace Chubiki.UnityBridge
         [SerializeField] private float sprintRampDownRate = 5.0f;
         [SerializeField] private SpriteRenderer? spriteRenderer;
 
+        [Header("Player Sprites (auto-loaded from Resources/Sprites)")]
+        [SerializeField] private Sprite? standSprite;
+        [SerializeField] private Sprite? goSprite;
+        [SerializeField] private bool spriteFacesLeft = true;
+
         [Header("World Bounds")]
         [SerializeField] private bool clampToBounds = true;
         [SerializeField] private Vector2 minBounds = new Vector2(-22f, -22f);
@@ -46,6 +51,9 @@ namespace Chubiki.UnityBridge
                 _body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
             }
             if (spriteRenderer == null) spriteRenderer = GetComponent<SpriteRenderer>();
+            if (standSprite == null) standSprite = Resources.Load<Sprite>("Sprites/playerstand");
+            if (goSprite == null) goSprite = Resources.Load<Sprite>("Sprites/playergo");
+            if (spriteRenderer != null && standSprite != null) spriteRenderer.sprite = standSprite;
         }
 
         private void Update()
@@ -55,6 +63,7 @@ namespace Chubiki.UnityBridge
                 _moveInput = Vector2.zero;
                 _isSprinting = false;
                 _sprintBoost = 0f;
+                UpdateWalkSprite(false);
                 UpdateProceduralMotion(0f, 0f);
                 return;
             }
@@ -64,17 +73,27 @@ namespace Chubiki.UnityBridge
             _moveInput = new Vector2(x, y);
             if (_moveInput.sqrMagnitude > 1f) _moveInput.Normalize();
 
-            _isSprinting = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) && _moveInput.sqrMagnitude > 0.01f;
+            bool isMoving = _moveInput.sqrMagnitude > 0.01f;
+            _isSprinting = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) && isMoving;
             float sprintRate = _isSprinting ? sprintRampUpRate : sprintRampDownRate;
             _sprintBoost = Mathf.MoveTowards(_sprintBoost, _isSprinting ? 1f : 0f, sprintRate * Time.deltaTime);
 
             if (_moveInput.sqrMagnitude > 0.001f)
             {
                 FacingDirection = _moveInput;
-                if (spriteRenderer != null && Mathf.Abs(x) > 0.01f) spriteRenderer.flipX = x < 0f;
+                if (spriteRenderer != null && Mathf.Abs(x) > 0.01f) spriteRenderer.flipX = spriteFacesLeft ? x > 0f : x < 0f;
             }
 
+            UpdateWalkSprite(isMoving);
             UpdateProceduralMotion(_moveInput.x, _moveInput.magnitude);
+        }
+
+        /// <summary>Показывает playerstand при стоянии на месте и playergo во время передвижения.</summary>
+        private void UpdateWalkSprite(bool isMoving)
+        {
+            if (spriteRenderer == null || standSprite == null) return;
+            Sprite target = isMoving && goSprite != null ? goSprite : standSprite;
+            if (spriteRenderer.sprite != target) spriteRenderer.sprite = target;
         }
 
         private void FixedUpdate()
