@@ -68,3 +68,4 @@ CREATE INDEX IF NOT EXISTS idx_game_records_rank   ON GameRecords(FoundCount DES
 --   ORDER BY r.FoundCount DESC, r.TimeSeconds ASC, r.FinalMood DESC
 --   LIMIT 100;
 -- ----------------------------------------------------------------------------
+
