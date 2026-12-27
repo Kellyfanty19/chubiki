@@ -66,6 +66,16 @@ cd /ваш_путь/chubikiElifBulisheva
 
 ---
 
+## База данных (`db.sql`)
+
+Игра автоматически создаёт и подключает локальную базу **SQLite** (`chubiki.db`) через встроенную библиотеку `libsqlite3` (`~/.config/chubiki/chubiki.db` в консоли и `Application.persistentDataPath/chubiki.db` в Unity). Повторный ввод существующего логина возвращает в тот же аккаунт с сохранённым прогрессом (`GameSaves`) и рекордами (`GameRecords`).
+
+Создать базу и все 3 таблицы (`Players`, `GameSaves`, `GameRecords`) с нуля вручную:
+```bash
+sqlite3 chubiki.db < db.sql
+```
+
+---
 
 ## Структура репозитория
 
@@ -85,6 +95,7 @@ chubikiElifBulisheva/
 │   │   ├── Scenes/           # SampleScene.unity
 │   │   ├── Scripts/          # Зеркало Core/ и Unity/ для сборки в Unity
 │   │   └── StreamingAssets/  # Копии JSON-диалогов
+├── db.sql                    # SQL-скрипт создания базы и таблиц с нуля
 ├── CHANGELOG.txt             # Журнал изменений по версиям (до v0.8)
 ├── TZ_Bulisheva.docx         # Техническое задание (разделы 5.1–5.9)
 ├── TESTS_Bulisheva.docx      # Таблица тестов (12 кейсов)

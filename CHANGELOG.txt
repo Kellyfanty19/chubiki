@@ -14,6 +14,7 @@
 + Добавлен `db.sql` (создание всех 3 таблиц SQLite и индексов с нуля), заполнены `TZ_Bulisheva.docx` (5.1–5.9), `TESTS_Bulisheva.docx` (12 кейсов), обновлены `README.md` и `README.txt`.
 + Отполирована консольная версия (`ChallengeManager` поддерживает `PlobFollow`/`PlobLeave`/`ChubikLeave`, SQL-сохранения и `[УШЁЛ]` в `Program.cs`/`ConsoleRenderer.cs`, версия `v0.8` на заставке), закешированы `Image` кнопок выбора в `StoryController.cs`.
 + Настроен автозапуск билда в родном разрешении экрана (`FullScreenWindow` 16:9, переключение в окно по `F11` / `Alt+Enter`).
+* Обновлён спрайт главного меню, оформлен README.md с инструкцией по db.sql и приведены в порядок ветки main и unity-scenes.
 
 ## v0.1–v0.11 (Архитектура ядра C# + Unity 2D Bridge) — 2026-12-15
 - Приведены в порядок имена файлов и папок по ТЗ: `Chubiki/`, `CHANGELOG.txt`, `README.txt`, `TESTS_Bulisheva.docx`.
