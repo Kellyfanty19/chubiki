@@ -112,6 +112,36 @@ TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "unity_capture_screenshot",
+        "description": "Capture a screenshot from Unity Camera ('camera' mode, synchronous) or Game View including Overlay Canvas UI ('game' mode, best in Play Mode).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Absolute output PNG file path."},
+                "mode": {"type": "string", "description": "'camera' (default, works in Edit/Play) or 'game' (ScreenCapture including UI)."},
+                "width": {"type": "integer", "description": "Capture width for 'camera' mode (default 1280)."},
+                "height": {"type": "integer", "description": "Capture height for 'camera' mode (default 720)."},
+                "cameraX": {"type": "number", "description": "Optional temporary Camera X position for 'camera' mode."},
+                "cameraY": {"type": "number", "description": "Optional temporary Camera Y position for 'camera' mode."},
+                "orthoSize": {"type": "number", "description": "Optional temporary orthographicSize for 'camera' mode."},
+                "superSize": {"type": "integer", "description": "Resolution multiplier (1..2) for 'game' mode (default 1)."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "unity_run_menu_item",
+        "description": "Execute a Unity Editor menu item (e.g. 'Tools/Chubiki Build/Build Linux x64 (Chubiki)').",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Exact Unity MenuItem path."},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 TOOL_TO_COMMAND = {
@@ -125,6 +155,8 @@ TOOL_TO_COMMAND = {
     "unity_refresh_assets": "refresh_assets",
     "unity_toggle_play_mode": "toggle_play_mode",
     "unity_get_console_logs": "get_console_logs",
+    "unity_capture_screenshot": "capture_screenshot",
+    "unity_run_menu_item": "run_menu_item",
 }
 
 

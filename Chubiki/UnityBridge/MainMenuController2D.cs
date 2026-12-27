@@ -76,6 +76,51 @@ namespace Chubiki.UnityBridge
         private Coroutine? _activeIntroRoutine;
         private GameObject? _returnPanelAfterSaves;
 
+        public readonly struct FixedButtonRect
+        {
+            public readonly string Name;
+            public readonly Vector2 AnchorMin;
+            public readonly Vector2 AnchorMax;
+
+            public FixedButtonRect(string name, Vector2 anchorMin, Vector2 anchorMax)
+            {
+                Name = name;
+                AnchorMin = anchorMin;
+                AnchorMax = anchorMax;
+            }
+        }
+
+        /// <summary>Константные пропорциональные координаты кнопок главного меню (не съезжают на любом соотношении сторон).</summary>
+        public static readonly FixedButtonRect[] MainMenuButtonLayout =
+        {
+            new("Btn_Play",  new Vector2(0.048f, 0.568f), new Vector2(0.353f, 0.726f)),
+            new("Btn_Rules", new Vector2(0.055f, 0.470f), new Vector2(0.345f, 0.585f)),
+            new("Btn_Saves", new Vector2(0.055f, 0.372f), new Vector2(0.345f, 0.487f)),
+            new("Btn_Exit",  new Vector2(0.055f, 0.274f), new Vector2(0.345f, 0.389f))
+        };
+
+        /// <summary>Жёстко закрепляет 4 кнопки главного меню на их константных якорях.</summary>
+        public static void ApplyFixedMainMenuButtonLayout(Transform? mainMenuTransform)
+        {
+            if (mainMenuTransform == null) return;
+            for (int i = 0; i < MainMenuButtonLayout.Length; i++)
+            {
+                FixedButtonRect spec = MainMenuButtonLayout[i];
+                Transform? child = mainMenuTransform.Find(spec.Name);
+                if (child == null) continue;
+                RectTransform? rt = child.GetComponent<RectTransform>();
+                if (rt == null) continue;
+
+                rt.anchorMin = spec.AnchorMin;
+                rt.anchorMax = spec.AnchorMax;
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                rt.localRotation = Quaternion.identity;
+                rt.localScale = Vector3.one;
+            }
+        }
+
         public bool IsPauseMenuOpen => pauseMenuPanel != null && pauseMenuPanel.activeSelf;
         public bool IsVictoryMenuOpen => victoryPanel != null && victoryPanel.activeSelf;
         public bool IsSavesOpen => savesPanel != null && savesPanel.activeSelf;
@@ -83,7 +128,22 @@ namespace Chubiki.UnityBridge
         private void Awake()
         {
             CacheChubikStartPositions();
+            ApplyFixedMainMenuButtonLayout(mainMenuPanel != null ? mainMenuPanel.transform : null);
+            PrepareInitialPanelState();
             if (loginInput != null) loginInput.onSubmit.AddListener(_ => OnConfirmLoginClicked());
+        }
+
+        /// <summary>Гарантирует чистое состояние UI в кадре 0 без мелькания лишних панелей и кнопок.</summary>
+        public void PrepareInitialPanelState()
+        {
+            ApplyFixedMainMenuButtonLayout(mainMenuPanel != null ? mainMenuPanel.transform : null);
+            SetActivePanel(mainMenuPanel);
+            if (loginCard != null) loginCard.SetActive(false);
+            if (dialogueBoxPanel != null)
+            {
+                dialogueBoxPanel.SetActive(false);
+                HideDialogueChoiceButtons();
+            }
         }
 
         private void Update()
@@ -98,6 +158,7 @@ namespace Chubiki.UnityBridge
         public void ShowMainMenu()
         {
             ResetMenuFlowState();
+            ApplyFixedMainMenuButtonLayout(mainMenuPanel != null ? mainMenuPanel.transform : null);
             _returnPanelAfterSaves = mainMenuPanel;
             SetActivePanel(mainMenuPanel);
         }
@@ -108,7 +169,7 @@ namespace Chubiki.UnityBridge
             SetActivePanel(pauseMenuPanel);
         }
 
-        public void HidePauseMenu() => HideAllPanels();
+        public void HidePauseMenu() => SetActivePanel(null);
 
         /// <summary>Показывает экран концовки (4/4, 3/4, 2/4 или 1/4 «Любимчик!») и оставляет только найденных маскотов.</summary>
         public void ShowVictoryMenu(
@@ -268,8 +329,8 @@ namespace Chubiki.UnityBridge
                 heroLineText.maxVisibleCharacters = int.MaxValue;
                 if (dialogueBoxPanel != null)
                 {
-                    dialogueBoxPanel.SetActive(true);
                     PrepareDialogueBoxForIntro();
+                    dialogueBoxPanel.SetActive(true);
                 }
 
                 heroLineText.text = "Стойте, вы куда?";
@@ -327,6 +388,7 @@ namespace Chubiki.UnityBridge
 
         private void ShowLoginCard()
         {
+            if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
             if (skipIntroButton != null) skipIntroButton.gameObject.SetActive(false);
             if (loginCard != null) loginCard.SetActive(true);
             if (loginInput != null)
@@ -361,10 +423,8 @@ namespace Chubiki.UnityBridge
         private void PrepareDialogueBoxForIntro()
         {
             if (dialogueBoxPanel == null) return;
-            Transform? choice0 = dialogueBoxPanel.transform.Find("ChoiceBtn_0");
-            if (choice0 != null) choice0.gameObject.SetActive(false);
-            Transform? choice1 = dialogueBoxPanel.transform.Find("ChoiceBtn_1");
-            if (choice1 != null) choice1.gameObject.SetActive(false);
+            HideDialogueChoiceButtons();
+            if (heroLineText != null) heroLineText.maxVisibleCharacters = int.MaxValue;
 
             Transform? speakerTr = dialogueBoxPanel.transform.Find("SpeakerNameText");
             if (speakerTr == null) speakerTr = dialogueBoxPanel.transform.Find("DialogueSpeakerText");
@@ -572,6 +632,16 @@ namespace Chubiki.UnityBridge
         private static void TogglePanel(GameObject? panel, GameObject? target)
         {
             if (panel != null) panel.SetActive(panel == target);
+        }
+
+        private void HideDialogueChoiceButtons()
+        {
+            if (dialogueBoxPanel == null) return;
+            for (int i = 0; i < 3; i++)
+            {
+                Transform? choice = dialogueBoxPanel.transform.Find($"ChoiceBtn_{i}");
+                if (choice != null) choice.gameObject.SetActive(false);
+            }
         }
 
         private void HideAllPanels()

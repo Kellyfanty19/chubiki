@@ -70,6 +70,12 @@ namespace Chubiki.UnityBridge
             "Я же тебе показываю - это так сложно?!",
             "Смотри туда! Я вообще-то здесь!"
         };
+        private static readonly string[] BlimHitLines =
+        {
+            "Во! Вот туда!",
+            "Да, ты правда смотришь!",
+            "Ого, успел! Давай ещё!"
+        };
 
         // 3. Нано: сопровождение или догонялки со стрелкой-трекером
         private bool _nanoActive, _nanoRunningAway, _nanoHasEscaped, _nanoWaitHintShown;
@@ -116,16 +122,90 @@ namespace Chubiki.UnityBridge
         private void Update()
         {
             if (storyController == null || storyController.IsPaused) return;
-            if (_plobWallActive) UpdatePlobWall();
-            if (_blimActive) UpdateBlimGaze();
-            if (_nanoActive) UpdateNanoEscort();
-            if (_dapActive) UpdateDapHills();
+            try
+            {
+                if (_plobWallActive) UpdatePlobWall();
+                if (_blimActive) UpdateBlimGaze();
+                if (_nanoActive) UpdateNanoEscort();
+                if (_dapActive) UpdateDapHills();
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning($"[ChubikChallenge2D] Ошибка обновления испытания: {ex.Message}");
+            }
         }
 
         private void LateUpdate()
         {
             // Привязываем ритм-доску Блима к камере уже после SmoothDamp, чтобы она не отставала на кадр
             if (_blimActive && _blimBoardGo != null) _blimBoardGo.transform.position = GetFnfBoardWorldPosition();
+        }
+
+        public bool IsPlobWallActive => _plobWallActive;
+        public bool IsBlimChallengeActive => _blimActive;
+        public bool IsNanoChallengeActive => _nanoActive;
+        public bool IsDapChallengeActive => _dapActive;
+        public bool IsAnySpatialChallengeActive => _plobWallActive || _blimActive || _nanoActive || _dapActive;
+        public int LastHillClearedFrame { get; private set; } = -1;
+
+        public bool IsChallengeActiveFor(string chubikId) => chubikId.ToLowerInvariant() switch
+        {
+            "plob" => _plobWallActive,
+            "blim" => _blimActive,
+            "nano" => _nanoActive,
+            "dap" => _dapActive,
+            _ => false
+        };
+
+        public bool HasDapHillInClearRange()
+        {
+            if (!_dapActive || playerTransform == null) return false;
+            for (int i = 0; i < _dapHills.Count; i++)
+            {
+                if (_dapHills[i].PoppingOut || _dapHills[i].Go == null) continue;
+                if (Vector2.Distance(playerTransform.position, _dapHills[i].BasePos) <= 4.2f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Отменяет только испытание указанного Чубика, не затрагивая активный квест другого героя.</summary>
+        public void CancelChallengeFor(string chubikId)
+        {
+            switch (chubikId.ToLowerInvariant())
+            {
+                case "plob":
+                    ClearPlobWall();
+                    break;
+                case "blim":
+                    ClearFnfNotes();
+                    _blimActive = false; _blimStep = _blimMistakes = 0; _lastFnfLane = -1; _sameLaneStreak = 0;
+                    if (_blimBoardGo != null) _blimBoardGo.SetActive(false);
+                    if (blimNpc != null)
+                    {
+                        if (_blimScaleCached) blimNpc.transform.localScale = _blimBaseScale;
+                        blimNpc.SetSolidColliderEnabled(true);
+                    }
+                    if (storyController != null) storyController.SetChallengeMovementLock(false);
+                    break;
+                case "nano":
+                    _nanoActive = _nanoRunningAway = _nanoHasEscaped = _nanoWaitHintShown = false;
+                    _nanoEscapeTimer = 0f; _nanoVel = Vector2.zero;
+                    if (_nanoArrowGo != null) _nanoArrowGo.SetActive(false);
+                    if (nanoNpc != null) nanoNpc.SetSolidColliderEnabled(true);
+                    break;
+                case "dap":
+                    ClearAllDapHills();
+                    _dapActive = false; _dapHillSpawnTimer = 0f; _dapHillsCleared = 0; _dapVel = Vector2.zero;
+                    if (dapNpc != null)
+                    {
+                        if (_dapScaleCached) dapNpc.transform.localScale = _dapBaseScale;
+                        dapNpc.SetSolidColliderEnabled(true);
+                    }
+                    break;
+            }
+
+            if (storyController != null && !IsAnySpatialChallengeActive)
+                storyController.SetChallengeFocusHud(false);
         }
 
         /// <summary>Полностью сбрасывает все 4 испытания, очищает/возвращает в пулы объекты и возвращает управление.</summary>
@@ -135,6 +215,7 @@ namespace Chubiki.UnityBridge
             ClearAllDapHills();
             ClearFnfNotes();
 
+            LastHillClearedFrame = -1;
             _blimActive = false; _blimStep = _blimMistakes = 0; _lastFnfLane = -1; _sameLaneStreak = 0;
             if (_blimBoardGo != null) _blimBoardGo.SetActive(false);
             if (blimNpc != null)
@@ -170,10 +251,11 @@ namespace Chubiki.UnityBridge
             if (plobNpc == null) return;
 
             Vector3 basePos = plobNpc.transform.position;
+            float dirX = basePos.x > 6f ? -1f : 1f;
             if (playerTransform != null)
-                playerTransform.position = ClampToArena(basePos + new Vector3(7.5f, 0f, 0f), 20f, playerTransform.position.z);
+                playerTransform.position = ClampToArena(basePos + new Vector3(dirX * 7.5f, 0f, 0f), 20f, playerTransform.position.z);
 
-            Vector3[] offsets = { new(3.4f, 1.3f, 0f), new(3.4f, -1.3f, 0f) };
+            Vector3[] offsets = { new(dirX * 3.4f, 1.3f, 0f), new(dirX * 3.4f, -1.3f, 0f) };
             for (int i = 0; i < offsets.Length; i++)
             {
                 Vector3 candidate = ClampToArena(basePos + offsets[i], 20f, basePos.z);
@@ -370,7 +452,7 @@ namespace Chubiki.UnityBridge
                 }
             }
 
-            if (storyController.IsDialogueOpen) return;
+            if (storyController.IsDialogueOpen || storyController.IsTutorialOpen) return;
 
             if (_blimScaleCached)
             {
@@ -441,7 +523,7 @@ namespace Chubiki.UnityBridge
                 }
                 else
                 {
-                    storyController.ShowQuestStatus($"{(bestDist <= 0.28f ? "Идеально!" : "Хорошо!")} Блим: «{BlimLines[_blimStep % BlimLines.Length]}» ({_blimStep}/{_blimTotalSteps})");
+                    storyController.ShowQuestStatus($"{(bestDist <= 0.28f ? "Идеально!" : "Хорошо!")} Блим: «{BlimHitLines[_blimStep % BlimHitLines.Length]}» ({_blimStep}/{_blimTotalSteps})");
                 }
             }
             else
@@ -468,7 +550,7 @@ namespace Chubiki.UnityBridge
             }
             else
             {
-                storyController.ShowQuestStatus($"{prefix} Блим обиделся ({_blimMistakes}/{patienceLimit}).");
+                storyController.ShowQuestStatus($"{prefix} Блим: «{BlimLines[_blimMistakes % BlimLines.Length]}» ({_blimMistakes}/{patienceLimit}).");
             }
         }
 
@@ -572,7 +654,7 @@ namespace Chubiki.UnityBridge
             }
 
             Vector2 targetVel = Vector2.zero;
-            if (distToPlayer <= 4.5f)
+            if (distToPlayer <= 6.0f)
             {
                 _nanoWaitHintShown = false;
                 Vector2 toSpot = (Vector2)(spotPos - nanoPos);
@@ -732,7 +814,7 @@ namespace Chubiki.UnityBridge
             }
 
             // Опускаем ближайший холм обратно под землю по [E / Пробел]
-            if (!storyController.IsDialogueOpen && !storyController.WasDialogueClosedThisFrame && (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space)))
+            if (!storyController.IsDialogueOpen && !storyController.IsTutorialOpen && !storyController.WasDialogueClosedThisFrame && (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space)))
             {
                 int nearest = -1; float best = 4.2f;
                 for (int i = 0; i < _dapHills.Count; i++)
@@ -748,6 +830,7 @@ namespace Chubiki.UnityBridge
                     if (hit.Col != null) hit.Col.enabled = false;
                     _dapHills[nearest] = hit;
                     _dapHillsCleared++;
+                    LastHillClearedFrame = Time.frameCount;
                     if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayPickup();
                     storyController.ShowQuestStatus($"Холм опущен ({_dapHillsCleared})! Веди Дапа к друзьям!");
                 }

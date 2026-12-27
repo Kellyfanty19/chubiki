@@ -23,7 +23,7 @@ namespace Chubiki.ConsoleUI
             Console.WriteLine("               Визуальная новелла в белом пространстве                        ");
             Console.WriteLine("==============================================================================");
             Console.ResetColor();
-            Console.WriteLine("  Автор: Булишева Элиф (ПО25-К) | C# Core + Unity 2D (Fungus + Ink)");
+            Console.WriteLine("  Автор: Булишева Элиф (ПО25-К) | Версия: v0.8 | C# Core + Unity 2D");
             Console.WriteLine("  Собери всех 4 Чубиков (Плоб, Блим, Нано, Дап) обратно к регистрации!");
             Console.WriteLine();
         }
@@ -33,7 +33,7 @@ namespace Chubiki.ConsoleUI
             Console.WriteLine("--- ГЛАВНОЕ МЕНЮ ---");
             Console.WriteLine("  1. Новая игра");
             Console.WriteLine("  2. Правила игры");
-            Console.WriteLine("  3. Таблица рекордов (Топ-5)");
+            Console.WriteLine("  3. Таблица рекордов (SQLite / records.txt)");
             Console.WriteLine("  0. Выход");
             Console.WriteLine();
         }
@@ -46,10 +46,10 @@ namespace Chubiki.ConsoleUI
             Console.ResetColor();
             Console.WriteLine("1. Из-за сбоя при регистрации 4 Чубика разбежались по белому пространству.");
             Console.WriteLine("2. Твоя цель — найти Плоба (синий), Блима (розовый), Нано (жёлтый) и Дапа (оранжевый).");
-            Console.WriteLine("3. Следи за шкалой Настроения (справа сверху): если она упадёт до 0 — поражение.");
-            Console.WriteLine("4. Подсказки отображаются слева сверху (на Hard — только при хорошем настроении).");
-            Console.WriteLine("5. На сложности Hard действует лимит времени 180 секунд и более строгие штрафы.");
-            Console.WriteLine("6. В любой момент выбора локации можно ввести 0, чтобы вернуться в главное меню.");
+            Console.WriteLine("3. Следи за Настроением (0..100, справа сверху): при 0 Чубик обижается и уходит.");
+            Console.WriteLine("4. Есть 3 сложности: Easy (65, пощада 50%), Medium (55, x1.4) и Hard (45, x1.8, 50% сомнения).");
+            Console.WriteLine("5. Концовка зависит от состава (4/4, 3/4, 2/4, 1/4 «Любимчик!» или 0/4 поражение).");
+            Console.WriteLine("6. Прогресс автоматически сохраняется в SQLite по нику — введи 0 для выхода с сохранением.");
             InputValidator.WaitForContinue();
         }
 
@@ -57,7 +57,7 @@ namespace Chubiki.ConsoleUI
         {
             TryClear();
             Console.ForegroundColor = ConsoleColor.Green;
-            Console.WriteLine("=== ТАБЛИЦА РЕКОРДОВ (ТОП-5 ПО ВРЕМЕНИ) ===");
+            Console.WriteLine("=== ТАБЛИЦА РЕКОРДОВ (ДО 15 ЛУЧШИХ ИЗ SQLite) ===");
             Console.ResetColor();
 
             if (records.Count == 0)
@@ -66,14 +66,15 @@ namespace Chubiki.ConsoleUI
             }
             else
             {
-                Console.WriteLine($"{"#",-3} {"Игрок",-16} {"Время (с)",-11} {"Настр.",-8} {"Сложность",-10} {"Дата",-16}");
-                Console.WriteLine(new string('-', 70));
+                int showCount = Math.Min(records.Count, 15);
+                Console.WriteLine($"{"#",-3} {"Игрок",-14} {"Собр.",-6} {"Время",-9} {"Настр.",-7} {"Сложность",-9} {"Концовка"}");
+                Console.WriteLine(new string('-', 78));
 
-                for (int i = 0; i < records.Count; i++)
+                for (int i = 0; i < showCount; i++)
                 {
                     GameRecord r = records[i];
                     Console.WriteLine(
-                        $"{i + 1,-3} {r.PlayerName,-16} {r.TimeSeconds,-11:F1} {r.FinalMood,-8} {r.Difficulty,-10} {r.Date:yyyy-MM-dd HH:mm}");
+                        $"{i + 1,-3} {r.PlayerName,-14} {r.FoundCount}/4   {TimeFormatter.FormatDuration(r.TimeSeconds),-9} {r.FinalMood,-7} {r.Difficulty,-9} {r.EndingTitle}");
                 }
             }
 
@@ -149,8 +150,8 @@ namespace Chubiki.ConsoleUI
             for (int i = 0; i < engine.Chubiks.Count; i++)
             {
                 CharacterRole chubik = engine.Chubiks[i];
-                Console.ForegroundColor = chubik.IsFound ? ConsoleColor.DarkGray : GetSpeakerColor(chubik.Name);
-                string status = chubik.IsFound ? "[НАЙДЕН]" : "[ИЩЕМ]";
+                Console.ForegroundColor = chubik.IsResolved ? ConsoleColor.DarkGray : GetSpeakerColor(chubik.Name);
+                string status = chubik.IsFound ? "[НАЙДЕН]" : chubik.IsOffended ? "[УШЁЛ]" : "[ИЩЕМ]";
                 Console.WriteLine($"  {i + 1}. {status} {chubik.Greet()}");
             }
 
@@ -185,12 +186,13 @@ namespace Chubiki.ConsoleUI
             Console.WriteLine($"Итоговое настроение: {record.FinalMood}/100");
             Console.WriteLine($"Сложность: {record.Difficulty}");
             Console.WriteLine();
-            Console.WriteLine("--- ТОП-5 РЕКОРДОВ ---");
+            Console.WriteLine("--- ЛУЧШИЕ РЕКОРДЫ ---");
 
-            for (int i = 0; i < topRecords.Count; i++)
+            int showCount = Math.Min(topRecords.Count, 10);
+            for (int i = 0; i < showCount; i++)
             {
                 GameRecord r = topRecords[i];
-                Console.WriteLine($"  {i + 1}. {r.PlayerName} — {r.TimeSeconds:F1}с | Настроение: {r.FinalMood} | {r.Difficulty}");
+                Console.WriteLine($"  {i + 1}. {r.PlayerName} ({r.FoundCount}/4) — {TimeFormatter.FormatDuration(r.TimeSeconds)} | {r.EndingTitle} | {r.Difficulty}");
             }
 
             InputValidator.WaitForContinue();

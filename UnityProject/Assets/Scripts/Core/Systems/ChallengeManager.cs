@@ -19,6 +19,8 @@ namespace Chubiki.Systems
             {
                 "PlobWall" => RunPlobWall(character, difficulty, prompt),
                 "PlobCancelWall" => new ChallengeOutcome(true, 0, "Ты пообещал Плобу принести бабочку."),
+                "PlobFollow" => new ChallengeOutcome(true, 0, "Плоб тихо идёт следом за тобой. Вместе вы находите бабочку на цветке!"),
+                "PlobLeave" or "ChubikLeave" => new ChallengeOutcome(false, 0, $"{character.Name} обиделся и тихо ушёл..."),
                 "BlimGaze" => RunBlimGaze(character, difficulty, prompt),
                 "NanoEscort" or "NanoRunAway" => RunNanoEscort(character, difficulty, prompt),
                 "DapHills" => RunDapHills(character, difficulty, prompt),

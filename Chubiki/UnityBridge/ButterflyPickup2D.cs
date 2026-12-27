@@ -15,13 +15,15 @@ namespace Chubiki.UnityBridge
         [SerializeField] private StoryController? storyController;
 
         [Header("Pickup & Follow Settings")]
-        [SerializeField] private float pickupDistance = 2.4f;
+        [SerializeField] private float pickupDistance = 2.6f;
         [SerializeField] private float followSmoothTime = 0.22f;
         [SerializeField] private float maxFollowSpeed = 12f;
         [SerializeField] private Vector3 followOffset = new Vector3(0.9f, 0.8f, 0f);
 
         public bool IsPickedUp { get; private set; }
         public bool IsDelivered { get; private set; }
+        public bool IsInPickupRange => !IsPickedUp && !IsDelivered && playerTransform != null &&
+            Vector2.Distance(playerTransform.position, _homePosition) <= pickupDistance;
 
         private Vector3 _homePosition, _baseScale = Vector3.one, _followVelocity;
         private Transform? _deliveredTarget;
@@ -68,21 +70,33 @@ namespace Chubiki.UnityBridge
             if (inRange != _playerInRange)
             {
                 _playerInRange = inRange;
-                if (storyController != null && !storyController.IsDialogueOpen && !storyController.IsPaused)
+                if (storyController != null && !storyController.IsDialogueOpen && !storyController.IsPaused && !storyController.IsTutorialOpen)
                 {
-                    if (inRange) storyController.ShowInteractionHint("[E] Поймать бабочку для Плоба");
-                    else storyController.ClearInteractionHint();
+                    if (inRange && storyController.CanButterflyHandleInteract(ignoreClosedFrame: true))
+                        storyController.ShowInteractionHint("[E] Поймать бабочку для Плоба");
+                    else if (!inRange && !storyController.IsAnySpatialChallengeActive)
+                        storyController.ClearInteractionHint();
                 }
             }
 
-            if (_playerInRange && storyController != null && !storyController.IsDialogueOpen && !storyController.IsPaused &&
-                !storyController.WasDialogueClosedThisFrame && Input.GetKeyDown(KeyCode.E))
+            if (_playerInRange && (storyController == null || storyController.CanButterflyHandleInteract()) && Input.GetKeyDown(KeyCode.E))
             {
-                IsPickedUp = true;
-                _playerInRange = false;
-                _popTimer = PopDuration;
-                if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayPickup();
-                storyController.ShowQuestStatus("Бабочка поймана! Отнеси её Плобу!");
+                try
+                {
+                    IsPickedUp = true;
+                    _playerInRange = false;
+                    _popTimer = PopDuration;
+                    if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayPickup();
+                    if (storyController != null)
+                    {
+                        storyController.SaveProgressToSql();
+                        storyController.ShowQuestStatus("Бабочка поймана! Отнеси её Плобу и нажми [E] рядом с ним!");
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    Debug.LogWarning($"[ButterflyPickup2D] Ошибка подбора бабочки: {ex.Message}");
+                }
             }
         }
 
@@ -96,6 +110,16 @@ namespace Chubiki.UnityBridge
             _popTimer = PopDuration;
             if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayPickup();
             transform.position = target.position + new Vector3(0.9f, 0.6f, 0f);
+        }
+
+        /// <summary>Восстанавливает подобранную бабочку рядом с игроком (при загрузке аккаунта из SQL).</summary>
+        public void RestorePickedUp()
+        {
+            IsPickedUp = true;
+            IsDelivered = _playerInRange = false;
+            _deliveredTarget = null;
+            _followVelocity = Vector3.zero;
+            if (playerTransform != null) transform.position = playerTransform.position + followOffset;
         }
 
         /// <summary>Переносит точку спавна бабочки (и её текущую позицию) в случайные координаты новой игры.</summary>
