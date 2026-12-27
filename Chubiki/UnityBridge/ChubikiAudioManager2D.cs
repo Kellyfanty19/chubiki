@@ -4,9 +4,12 @@ using UnityEngine;
 
 namespace Chubiki.UnityBridge
 {
+    /// <summary>Эмоциональный тон голосовой озвучки Чубиков в диалогах.</summary>
+    public enum ChubikVoiceMood { Normal, Sad, Angry }
+
     /// <summary>
-    /// Процедурный 2D-аудиоменеджер без внешних аудиофайлов: синтезирует мягкие SFX и бесшовный эмбиент-пэд
-    /// прямо в Awake (с огибающей 5 мс от щелчков). Клавиша [M] включает/выключает звук.
+    /// Процедурный 2D-аудиоменеджер с поддержкой голосовых клипов Чубиков (blum1..6 в Resources/Audio/Voices):
+    /// мягкие SFX, бесшовный эмбиент-пэд и озвучка реплик (обычная, грустная, злая). Клавиша [M] включает/выключает звук.
     /// </summary>
     public class ChubikiAudioManager2D : MonoBehaviour
     {
@@ -15,13 +18,21 @@ namespace Chubiki.UnityBridge
         [Header("Headless Gain Layer (0..1)")]
         [SerializeField, Range(0f, 1f)] private float musicVolume = 0.06f;
         [SerializeField, Range(0f, 1f)] private float sfxVolume = 0.45f;
+        [SerializeField, Range(0f, 1f)] private float voiceVolume = 0.85f;
         [SerializeField] private bool startMuted;
 
-        public bool IsMuted { get; private set; }
+        [Header("Chubik Dialogue Voices (auto-loaded from Resources/Audio/Voices)")]
+        [SerializeField] private AudioClip?[] normalVoices = new AudioClip?[4];
+        [SerializeField] private AudioClip? sadVoice;
+        [SerializeField] private AudioClip? angryVoice;
 
-        private AudioSource? _sfxSource, _ambientSource;
+        public bool IsMuted { get; private set; }
+        public bool IsChubikVoicePlaying => _voiceSource != null && _voiceSource.isPlaying;
+
+        private AudioSource? _sfxSource, _ambientSource, _voiceSource;
         private AudioClip? _clipUiClick, _clipUiHover, _clipTypeBlip, _clipPickup, _clipRhythmHit, _clipRhythmMiss;
         private AudioClip? _clipQuestComplete, _clipOffended, _clipVictory, _clipAmbient;
+        private int _lastNormalVoiceIndex = -1;
 
         private const int SampleRate = 44100;
         private static readonly float[] RhythmLanePitches = { 1.0f, 1.122462f, 1.259921f, 1.498307f }; // C5, D5, E5, G5
@@ -34,6 +45,8 @@ namespace Chubiki.UnityBridge
 
             _sfxSource = Create2DSource(loop: false);
             _ambientSource = Create2DSource(loop: true);
+            _voiceSource = Create2DSource(loop: true);
+            LoadChubikVoicesIfNeeded();
 
             _clipUiClick = ToneSweep("Chubiki_UiClick", 0.025f, 620f, 420f, 0.55f);
             _clipUiHover = ToneSweep("Chubiki_UiHover", 0.015f, 1350f, 1280f, 0.30f);
@@ -54,7 +67,82 @@ namespace Chubiki.UnityBridge
         private void OnDestroy() { if (Instance == this) Instance = null; }
 
         public bool ToggleMute() { SetMuted(!IsMuted); return IsMuted; }
-        public void SetMuted(bool muted) { IsMuted = muted; if (_ambientSource != null) _ambientSource.volume = muted ? 0f : musicVolume; }
+        public void SetMuted(bool muted)
+        {
+            IsMuted = muted;
+            if (_ambientSource != null) _ambientSource.volume = muted ? 0f : musicVolume;
+            if (_voiceSource != null)
+            {
+                _voiceSource.volume = muted ? 0f : voiceVolume;
+                if (muted) _voiceSource.Stop();
+            }
+        }
+
+        public static bool IsChubikSpeaker(string? speaker) => (speaker ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "plob" or "плоб" or "blim" or "блим" or "nano" or "нано" or "dap" or "дап" => true,
+            _ => false
+        };
+
+        /// <summary>Запускает голосовую дорожку Чубика (blum1–4 обычные, blum5 грустная, blum6 злая).</summary>
+        public bool PlayChubikVoice(string? speaker, ChubikVoiceMood mood)
+        {
+            if (IsMuted || _voiceSource == null || !IsChubikSpeaker(speaker)) { StopChubikVoice(); return false; }
+
+            AudioClip? clip = mood switch
+            {
+                ChubikVoiceMood.Angry => angryVoice ?? sadVoice ?? PickNormalVoice(),
+                ChubikVoiceMood.Sad => sadVoice ?? PickNormalVoice(),
+                _ => PickNormalVoice()
+            };
+            if (clip == null) return false;
+
+            _voiceSource.Stop();
+            _voiceSource.clip = clip;
+            _voiceSource.pitch = 1f;
+            _voiceSource.volume = voiceVolume;
+            _voiceSource.Play();
+            return true;
+        }
+
+        public void StopChubikVoice() { if (_voiceSource != null && _voiceSource.isPlaying) _voiceSource.Stop(); }
+
+        private void LoadChubikVoicesIfNeeded()
+        {
+            if (normalVoices == null || normalVoices.Length < 4)
+            {
+                var resized = new AudioClip?[4];
+                if (normalVoices != null)
+                    for (int i = 0; i < Mathf.Min(normalVoices.Length, 4); i++) resized[i] = normalVoices[i];
+                normalVoices = resized;
+            }
+            for (int i = 0; i < 4; i++)
+                if (normalVoices[i] == null) normalVoices[i] = Resources.Load<AudioClip>($"Audio/Voices/blum{i + 1}");
+            if (sadVoice == null) sadVoice = Resources.Load<AudioClip>("Audio/Voices/blum5");
+            if (angryVoice == null) angryVoice = Resources.Load<AudioClip>("Audio/Voices/blum6");
+        }
+
+        private AudioClip? PickNormalVoice()
+        {
+            if (normalVoices == null || normalVoices.Length == 0) return null;
+            int valid = 0;
+            for (int i = 0; i < normalVoices.Length; i++) if (normalVoices[i] != null) valid++;
+            if (valid == 0) return null;
+
+            int pick = Random.Range(0, valid), seen = 0, chosen = -1;
+            for (int i = 0; i < normalVoices.Length; i++)
+            {
+                if (normalVoices[i] == null) continue;
+                if (seen == pick) { chosen = i; break; }
+                seen++;
+            }
+            if (valid >= 2 && chosen == _lastNormalVoiceIndex)
+                for (int i = 0; i < normalVoices.Length; i++)
+                    if (normalVoices[i] != null && i != chosen) { chosen = i; break; }
+
+            _lastNormalVoiceIndex = chosen;
+            return chosen >= 0 ? normalVoices[chosen] : null;
+        }
 
         public void PlayUiClick() => PlaySfx(_clipUiClick, Random.Range(0.95f, 1.06f), 0.55f);
         public void PlayUiHover() => PlaySfx(_clipUiHover, Random.Range(0.96f, 1.05f), 0.22f);

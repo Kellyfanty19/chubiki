@@ -37,15 +37,13 @@ namespace Chubiki.UnityBridge
         // 1. Плоб: динамические монолиты-копии
         private readonly List<GameObject> _plobWallObjects = new();
         private bool _plobWallActive;
-        private float _plobWallSpawnTimer;
-        private int _plobMonolithSerial;
-        private const float PlobWallSpawnInterval = 2.0f;
-        private const int MaxPlobMonoliths = 7;
+        private float _plobWallSpawnTimer, _plobSpawnInterval = 2.5f;
+        private int _plobMonolithSerial, _plobMaxMonoliths = 6;
 
         // 2. Блим: ритм-игра Friday Night Funkin' с пулом нот
         private struct FnfNote { public GameObject Go; public GazeDir Dir; public float LocalY; }
         private bool _blimActive, _blimScaleCached;
-        private int _blimStep, _blimTotalSteps = 6, _blimMistakes, _lastFnfLane = -1, _sameLaneStreak;
+        private int _blimStep, _blimTotalSteps = 6, _blimMistakes, _blimMissPenalty = -8, _lastFnfLane = -1, _sameLaneStreak;
         private float _fnfSpawnTimer, _fnfScrollSpeed = 2.5f, _fnfSpawnInterval = 0.95f, _fnfIntervalJitter = 0.18f, _fnfBurstChance = 0.20f;
         private const float FnfReceptorY = 1.35f, FnfSpawnY = -1.65f;
         private readonly List<FnfNote> _fnfNotes = new();
@@ -79,7 +77,7 @@ namespace Chubiki.UnityBridge
 
         // 3. Нано: сопровождение или догонялки со стрелкой-трекером
         private bool _nanoActive, _nanoRunningAway, _nanoHasEscaped, _nanoWaitHintShown;
-        private float _nanoEscapeTimer;
+        private float _nanoEscapeTimer, _nanoFleeSpeed = 5.3f, _nanoCatchDist = 2.6f, _nanoEscortSpeed = 5.4f, _nanoFollowDist = 6.0f;
         private Vector2 _nanoVel;
         private GameObject? _nanoArrowGo;
         private SpriteRenderer? _nanoArrowSr;
@@ -94,10 +92,9 @@ namespace Chubiki.UnityBridge
         private bool _dapActive, _dapScaleCached;
         private readonly List<DapHillInstance> _dapHills = new();
         private readonly Stack<DapHillPoolEntry> _dapHillPool = new();
-        private float _dapHillSpawnTimer;
-        private int _dapHillsCleared, _dapHillSerial;
-        private const float DapHillSpawnInterval = 0.33f, DapHillRiseDuration = 0.30f, DapHillPopOutDuration = 0.28f;
-        private const int MaxActiveDapHills = 10;
+        private float _dapHillSpawnTimer, _dapSpawnInterval = 0.48f, _dapClearRadius = 4.2f, _dapWalkSpeed = 3.2f;
+        private int _dapHillsCleared, _dapHillSerial, _dapMaxHills = 8;
+        private const float DapHillRiseDuration = 0.30f, DapHillPopOutDuration = 0.28f;
         private Vector3 _dapBaseScale = Vector3.one;
         private Vector2 _dapVel;
         private Camera? _mainCamera;
@@ -157,13 +154,18 @@ namespace Chubiki.UnityBridge
             _ => false
         };
 
+        private DifficultyLevel CurrentDifficulty =>
+            storyController != null && storyController.Engine is not null
+                ? storyController.Engine.Difficulty.Level
+                : DifficultyLevel.Medium;
+
         public bool HasDapHillInClearRange()
         {
             if (!_dapActive || playerTransform == null) return false;
             for (int i = 0; i < _dapHills.Count; i++)
             {
                 if (_dapHills[i].PoppingOut || _dapHills[i].Go == null) continue;
-                if (Vector2.Distance(playerTransform.position, _dapHills[i].BasePos) <= 4.2f) return true;
+                if (Vector2.Distance(playerTransform.position, _dapHills[i].BasePos) <= _dapClearRadius) return true;
             }
             return false;
         }
@@ -255,7 +257,16 @@ namespace Chubiki.UnityBridge
             if (playerTransform != null)
                 playerTransform.position = ClampToArena(basePos + new Vector3(dirX * 7.5f, 0f, 0f), 20f, playerTransform.position.z);
 
-            Vector3[] offsets = { new(dirX * 3.4f, 1.3f, 0f), new(dirX * 3.4f, -1.3f, 0f) };
+            (_plobSpawnInterval, _plobMaxMonoliths) = CurrentDifficulty switch
+            {
+                DifficultyLevel.Easy => (3.4f, 4),
+                DifficultyLevel.Hard => (1.65f, 9),
+                _ => (2.5f, 6)
+            };
+
+            Vector3[] offsets = CurrentDifficulty == DifficultyLevel.Hard
+                ? new Vector3[] { new(dirX * 3.4f, 1.3f, 0f), new(dirX * 3.4f, -1.3f, 0f), new(dirX * 4.9f, 0f, 0f) }
+                : new Vector3[] { new(dirX * 3.4f, 1.3f, 0f), new(dirX * 3.4f, -1.3f, 0f) };
             for (int i = 0; i < offsets.Length; i++)
             {
                 Vector3 candidate = ClampToArena(basePos + offsets[i], 20f, basePos.z);
@@ -290,7 +301,7 @@ namespace Chubiki.UnityBridge
 
             _plobWallSpawnTimer -= Time.deltaTime;
             if (_plobWallSpawnTimer > 0f) return;
-            _plobWallSpawnTimer = PlobWallSpawnInterval;
+            _plobWallSpawnTimer = _plobSpawnInterval;
 
             Vector2 toPlob = (Vector2)(plobPos - playerPos);
             toPlob = toPlob.sqrMagnitude < 0.001f ? Vector2.left : toPlob.normalized;
@@ -311,7 +322,7 @@ namespace Chubiki.UnityBridge
 
         private void CreatePlobMonolith(Vector3 pos)
         {
-            while (_plobWallObjects.Count >= MaxPlobMonoliths)
+            while (_plobWallObjects.Count >= _plobMaxMonoliths)
             {
                 GameObject oldest = _plobWallObjects[0];
                 _plobWallObjects.RemoveAt(0);
@@ -341,14 +352,11 @@ namespace Chubiki.UnityBridge
             ClearFnfNotes();
             _blimActive = true; _blimStep = _blimMistakes = 0; _lastFnfLane = -1; _sameLaneStreak = 0; _fnfSpawnTimer = 0.25f;
 
-            DifficultyLevel level = storyController != null && storyController.Engine is not null
-                ? storyController.Engine.Difficulty.Level
-                : DifficultyLevel.Medium;
-            (_blimTotalSteps, _fnfScrollSpeed, _fnfSpawnInterval, _fnfIntervalJitter, _fnfBurstChance) = level switch
+            (_blimTotalSteps, _fnfScrollSpeed, _fnfSpawnInterval, _fnfIntervalJitter, _fnfBurstChance, _blimMissPenalty) = CurrentDifficulty switch
             {
-                DifficultyLevel.Easy => (Random.Range(4, 7), Random.Range(1.75f, 2.25f), Random.Range(1.00f, 1.30f), 0.12f, 0f),
-                DifficultyLevel.Hard => (Random.Range(7, 11), Random.Range(2.85f, 3.45f), Random.Range(0.62f, 0.88f), 0.24f, 0.35f),
-                _ => (Random.Range(6, 9), Random.Range(2.35f, 2.85f), Random.Range(0.78f, 1.05f), 0.18f, 0.20f)
+                DifficultyLevel.Easy => (Random.Range(4, 7), Random.Range(1.75f, 2.25f), Random.Range(1.00f, 1.30f), 0.12f, 0f, -6),
+                DifficultyLevel.Hard => (Random.Range(7, 11), Random.Range(2.85f, 3.45f), Random.Range(0.62f, 0.88f), 0.24f, 0.35f, -9),
+                _ => (Random.Range(6, 9), Random.Range(2.35f, 2.85f), Random.Range(0.78f, 1.05f), 0.18f, 0.20f, -8)
             };
 
             EnsureBlimBoard();
@@ -538,7 +546,7 @@ namespace Chubiki.UnityBridge
             if (blimNpc == null || storyController == null) return;
             _blimMistakes++;
             if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayRhythmMiss();
-            storyController.ApplyChallengeMoodPenalty(-8, blimNpc.ChubikId);
+            storyController.ApplyChallengeMoodPenalty(_blimMissPenalty, blimNpc.ChubikId);
             if (!_blimActive) return;
 
             if (_blimMistakes >= patienceLimit)
@@ -579,6 +587,12 @@ namespace Chubiki.UnityBridge
         public void StartNanoEscortChallenge(bool startWithRunAway)
         {
             if (nanoNpc == null) return;
+            (_nanoFleeSpeed, _nanoCatchDist, _nanoEscortSpeed, _nanoFollowDist) = CurrentDifficulty switch
+            {
+                DifficultyLevel.Easy => (4.3f, 3.0f, 5.0f, 7.5f),
+                DifficultyLevel.Hard => (6.5f, 2.2f, 6.0f, 4.8f),
+                _ => (5.3f, 2.6f, 5.4f, 6.0f)
+            };
             _nanoActive = true; _nanoRunningAway = startWithRunAway;
             _nanoHasEscaped = _nanoWaitHintShown = false;
             _nanoEscapeTimer = 0f; _nanoVel = Vector2.zero;
@@ -627,13 +641,13 @@ namespace Chubiki.UnityBridge
                 if (Mathf.Abs(nanoPos.x) > 17f || Mathf.Abs(nanoPos.y) > 17f)
                     fleeDir = (fleeDir * 0.45f + (-((Vector2)nanoPos)).normalized * 0.55f).normalized;
 
-                _nanoVel = Vector2.Lerp(_nanoVel, fleeDir * 5.2f, 1f - Mathf.Exp(-11f * dt));
+                _nanoVel = Vector2.Lerp(_nanoVel, fleeDir * _nanoFleeSpeed, 1f - Mathf.Exp(-11f * dt));
                 Vector3 nextPos = ClampToArena(nanoPos + (Vector3)(_nanoVel * dt), 19.5f, nanoPos.z);
                 nanoNpc.transform.position = nextPos;
 
                 _nanoEscapeTimer += dt;
                 if (_nanoEscapeTimer >= 0.8f || distToPlayer >= 4.5f) _nanoHasEscaped = true;
-                if (_nanoHasEscaped && Vector2.Distance(nextPos, playerPos) <= 2.6f)
+                if (_nanoHasEscaped && Vector2.Distance(nextPos, playerPos) <= _nanoCatchDist)
                 {
                     _nanoRunningAway = _nanoHasEscaped = _nanoWaitHintShown = false;
                     if (_nanoArrowGo != null) _nanoArrowGo.SetActive(false);
@@ -654,11 +668,11 @@ namespace Chubiki.UnityBridge
             }
 
             Vector2 targetVel = Vector2.zero;
-            if (distToPlayer <= 6.0f)
+            if (distToPlayer <= _nanoFollowDist)
             {
                 _nanoWaitHintShown = false;
                 Vector2 toSpot = (Vector2)(spotPos - nanoPos);
-                if (toSpot.sqrMagnitude > 0.001f) targetVel = toSpot.normalized * 5.2f;
+                if (toSpot.sqrMagnitude > 0.001f) targetVel = toSpot.normalized * _nanoEscortSpeed;
             }
             else if (!_nanoWaitHintShown)
             {
@@ -678,6 +692,12 @@ namespace Chubiki.UnityBridge
             ClearAllDapHills();
             if (dapNpc.RegistrationSpot == null) { dapNpc.CompleteQuest(); return; }
 
+            (_dapSpawnInterval, _dapMaxHills, _dapClearRadius, _dapWalkSpeed) = CurrentDifficulty switch
+            {
+                DifficultyLevel.Easy => (0.85f, 5, 4.8f, 3.6f),
+                DifficultyLevel.Hard => (0.28f, 12, 3.6f, 2.9f),
+                _ => (0.48f, 8, 4.2f, 3.2f)
+            };
             _dapActive = true; _dapHillSpawnTimer = 0.10f; _dapHillsCleared = 0; _dapVel = Vector2.zero;
             if (!_dapScaleCached) { _dapBaseScale = dapNpc.transform.localScale; _dapScaleCached = true; }
             dapNpc.SetSolidColliderEnabled(false);
@@ -705,7 +725,7 @@ namespace Chubiki.UnityBridge
 
         private void SpawnRandomVisibleHill()
         {
-            if (_dapHills.Count >= MaxActiveDapHills || playerTransform == null || dapNpc == null) return;
+            if (_dapHills.Count >= _dapMaxHills || playerTransform == null || dapNpc == null) return;
             Camera? cam = GetMainCamera();
             Vector3 center = cam != null && cam.orthographic ? cam.transform.position : playerTransform.position;
             float halfH = cam != null && cam.orthographic ? cam.orthographicSize : 4.2f;
@@ -768,7 +788,7 @@ namespace Chubiki.UnityBridge
             if (!storyController.IsDialogueOpen)
             {
                 _dapHillSpawnTimer -= Time.deltaTime;
-                if (_dapHillSpawnTimer <= 0f) { _dapHillSpawnTimer = DapHillSpawnInterval; SpawnRandomVisibleHill(); }
+                if (_dapHillSpawnTimer <= 0f) { _dapHillSpawnTimer = _dapSpawnInterval; SpawnRandomVisibleHill(); }
             }
 
             Camera? cam = GetMainCamera();
@@ -816,7 +836,7 @@ namespace Chubiki.UnityBridge
             // Опускаем ближайший холм обратно под землю по [E / Пробел]
             if (!storyController.IsDialogueOpen && !storyController.IsTutorialOpen && !storyController.WasDialogueClosedThisFrame && (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space)))
             {
-                int nearest = -1; float best = 4.2f;
+                int nearest = -1; float best = _dapClearRadius;
                 for (int i = 0; i < _dapHills.Count; i++)
                 {
                     if (_dapHills[i].PoppingOut || _dapHills[i].Go == null) continue;
@@ -858,7 +878,7 @@ namespace Chubiki.UnityBridge
             }
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
-            Vector2 targetVel = Vector2.Distance(dapPos, playerTransform.position) <= 7.0f && !blocked ? dirToSpot * 3.2f : Vector2.zero;
+            Vector2 targetVel = Vector2.Distance(dapPos, playerTransform.position) <= 7.0f && !blocked ? dirToSpot * _dapWalkSpeed : Vector2.zero;
             _dapVel = Vector2.Lerp(_dapVel, targetVel, 1f - Mathf.Exp(-7f * dt));
             if (_dapVel.sqrMagnitude > 0.0004f) dapNpc.transform.position = dapPos + (Vector3)(_dapVel * dt);
 

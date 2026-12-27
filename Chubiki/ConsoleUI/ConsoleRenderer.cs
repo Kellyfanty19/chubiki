@@ -23,7 +23,7 @@ namespace Chubiki.ConsoleUI
             Console.WriteLine("               Визуальная новелла в белом пространстве                        ");
             Console.WriteLine("==============================================================================");
             Console.ResetColor();
-            Console.WriteLine("  Автор: Булишева Элиф (ПО25-К) | Версия: v0.8 | C# Core + Unity 2D");
+            Console.WriteLine("  Автор: Булишева Элиф (ПО25-К) | Версия: v1.0 | C# Core + Unity 2D");
             Console.WriteLine("  Собери всех 4 Чубиков (Плоб, Блим, Нано, Дап) обратно к регистрации!");
             Console.WriteLine();
         }
