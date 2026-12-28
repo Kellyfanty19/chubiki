@@ -33,7 +33,8 @@ namespace Chubiki.ConsoleUI
             Console.WriteLine("--- ГЛАВНОЕ МЕНЮ ---");
             Console.WriteLine("  1. Новая игра");
             Console.WriteLine("  2. Правила игры");
-            Console.WriteLine("  3. Таблица рекордов (SQLite / records.txt)");
+            Console.WriteLine("  3. Таблица рекордов (SQLite GROUP BY / records.txt)");
+            Console.WriteLine("  4. Моя статистика (SQLite)");
             Console.WriteLine("  0. Выход");
             Console.WriteLine();
         }
@@ -50,6 +51,44 @@ namespace Chubiki.ConsoleUI
             Console.WriteLine("4. Есть 3 сложности: Easy (65, пощада 50%), Medium (55, x1.4) и Hard (45, x1.8, 50% сомнения).");
             Console.WriteLine("5. Концовка зависит от состава (4/4, 3/4, 2/4, 1/4 «Любимчик!» или 0/4 поражение).");
             Console.WriteLine("6. Прогресс автоматически сохраняется в SQLite по нику — введи 0 для выхода с сохранением.");
+            InputValidator.WaitForContinue();
+        }
+
+        public void ShowPlayerStats(PlayerStats? stats, bool isGuest, string? dbTip)
+        {
+            TryClear();
+            Console.ForegroundColor = ConsoleColor.Magenta;
+            Console.WriteLine("=== МОЯ СТАТИСТИКА (SQLite GameSessions) ===");
+            Console.ResetColor();
+
+            if (isGuest)
+            {
+                Console.WriteLine("В режиме гостя личная статистика не сохраняется.");
+                Console.WriteLine("Выйдите и войдите в аккаунт (или зарегистрируйтесь), чтобы отслеживать партии!");
+            }
+            else if (stats is null)
+            {
+                Console.WriteLine("Не удалось загрузить статистику из базы данных.");
+            }
+            else
+            {
+                Console.WriteLine($"  Игрок:           {stats.Nickname}");
+                Console.WriteLine($"  Всего партий:    {stats.TotalSessions}");
+                Console.WriteLine($"  Побед (win):     {stats.Wins}");
+                Console.WriteLine($"  Поражений (lose):{stats.Losses}");
+                Console.WriteLine($"  Выходов (quit):  {stats.Quits}");
+                Console.WriteLine($"  Лучший результат:{stats.BestFoundCount}/4 Чубиков | настроение до {stats.BestMood}");
+                Console.WriteLine($"  Лучшее время:    {(stats.BestWinTimeSeconds.HasValue ? TimeFormatter.FormatDuration(stats.BestWinTimeSeconds.Value) : "—")}");
+                Console.WriteLine($"  Последняя игра:  {(stats.LastPlayedAt.HasValue ? stats.LastPlayedAt.Value.ToString("dd.MM.yyyy HH:mm") : "—")}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(dbTip))
+            {
+                Console.ForegroundColor = ConsoleColor.Cyan;
+                Console.WriteLine($"\n  [Совет из БД GameContent]: {dbTip}");
+                Console.ResetColor();
+            }
+
             InputValidator.WaitForContinue();
         }
 

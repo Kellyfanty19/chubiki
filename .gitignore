@@ -23,3 +23,10 @@ UnityProject/*.slnx
 
 # Local Fungus package (embedded git repo, kept locally in Assets/Fungus)
 UnityProject/Assets/Fungus/
+
+# Kept locally on disk, excluded from GitHub tracking
+/README.txt
+/.agents/
+/mcp/
+/UnityProject/Assets/Editor/UnityMcpBridge.cs
+/UnityProject/Assets/Editor/UnityMcpBridge.cs.meta

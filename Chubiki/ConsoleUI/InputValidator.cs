@@ -43,6 +43,43 @@ namespace Chubiki.ConsoleUI
             }
         }
 
+        /// <summary>Читает пароль со звёздочками (*) в интерактивной консоли или обычной строкой при перенаправлении ввода.</summary>
+        public static string ReadPasswordMasked(string prompt)
+        {
+            Console.Write($"{prompt}: ");
+            if (Console.IsInputRedirected)
+            {
+                return Console.ReadLine() ?? string.Empty;
+            }
+
+            var sb = new System.Text.StringBuilder();
+            while (true)
+            {
+                ConsoleKeyInfo key = Console.ReadKey(intercept: true);
+                if (key.Key == ConsoleKey.Enter)
+                {
+                    Console.WriteLine();
+                    return sb.ToString();
+                }
+
+                if (key.Key == ConsoleKey.Backspace)
+                {
+                    if (sb.Length > 0)
+                    {
+                        sb.Length--;
+                        Console.Write("\b \b");
+                    }
+                    continue;
+                }
+
+                if (!char.IsControl(key.KeyChar))
+                {
+                    sb.Append(key.KeyChar);
+                    Console.Write('*');
+                }
+            }
+        }
+
         public static void WaitForContinue(string message = "Нажмите Enter, чтобы продолжить...")
         {
             Console.ForegroundColor = ConsoleColor.DarkGray;

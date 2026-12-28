@@ -76,6 +76,9 @@ namespace Chubiki.Models
         public abstract string ReactToChoice(int choiceIndex);
 
         public abstract ChallengeOutcome RunChallenge(DifficultySettings difficulty);
+
+        /// <summary>Возвращает предел терпения Чубика в испытании с учётом уровня сложности.</summary>
+        public virtual int GetChallengePatience(DifficultySettings difficulty) => difficulty.PatienceLimit;
     }
 }
 

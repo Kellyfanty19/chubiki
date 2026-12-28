@@ -38,9 +38,12 @@ namespace Chubiki.Models
                 _ => $"{Name} внимательно наблюдает за твоими действиями."
             };
 
+        public override int GetChallengePatience(DifficultySettings difficulty) =>
+            Math.Min(PatienceThreshold, difficulty.PatienceLimit);
+
         public override ChallengeOutcome RunChallenge(DifficultySettings difficulty)
         {
-            int effectivePatience = Math.Min(PatienceThreshold, difficulty.PatienceLimit);
+            int effectivePatience = GetChallengePatience(difficulty);
             int bonus = Math.Max(5, BaseMoodBonus - (difficulty.Level == DifficultyLevel.Hard ? 3 : 0));
 
             return new ChallengeOutcome(

@@ -13,8 +13,9 @@
 В ходе диалогов постарайтесь не расстраивать их, чтобы они не убежали! Всего в игре **5 концовок** (от `4/4` до `0/4`) и уровни сложности **Easy / Medium / Hard**. Верните компанию на подиум регистрации.
 
 **Автор:** Kellyfanty19 (Булишева Элиф, ПО25-К)  
+**Версия:** `v1.0`  
 **Жанр:** Визуальная новелла с пространственными заданиями  
-**Стек:** C# (.NET) · Unity 6.7 (`6000.7.0f1`) · Fungus · TextMeshPro · SQLite (`libsqlite3`) · Kenney Fantasy UI Borders
+**Стек:** C# (.NET 10) · Unity 6.7 (`6000.7.0f1`) · Fungus · TextMeshPro · SQLite (`libsqlite3`) · Kenney Fantasy UI Borders
 
 ---
 
@@ -51,8 +52,8 @@ cd /ваш_путь/chubikiElifBulisheva
 | `E` | Поговорить, поймать бабочку, опустить холм Дапа, завершить финал |
 | `↑`/`↓` (`←`/`→`) + `Enter` | Выбор ответа в диалоге |
 | `Пробел` / `Enter` | Допечатать текст, перейти далее, закрыть обучение или пропустить интро |
-| `M` | Включить / выключить процедурный звук и музыку |
-| `Esc` | Пауза / закрыть обучение / выйти назад |
+| `M` | Включить / выключить звук и музыку |
+| `Esc` | Пауза и **настройки звука** (общий, голос «блюм», SFX, музыка) / закрыть обучение / назад |
 
 ---
 
@@ -66,11 +67,20 @@ cd /ваш_путь/chubikiElifBulisheva
 
 ---
 
-## База данных (`db.sql`)
+## База данных (`db.sql`, SQLite)
 
-Игра автоматически создаёт и подключает локальную базу **SQLite** (`chubiki.db`) через встроенную библиотеку `libsqlite3` (`~/.config/chubiki/chubiki.db` в консоли и `Application.persistentDataPath/chubiki.db` в Unity). Повторный ввод существующего логина возвращает в тот же аккаунт с сохранённым прогрессом (`GameSaves`) и рекордами (`GameRecords`).
+Игра автоматически создаёт и подключает локальную базу **SQLite** (`chubiki.db`) через встроенную библиотеку `libsqlite3`:
+- **Консольная версия:** `Chubiki/bin/Release/net10.0/Data/chubiki.db` (рядом с бинарником, в папке `Data/`)
+- **Unity 2D (Linux):** `~/.config/unity3d/DefaultCompany/Chubiki/chubiki.db` (`Application.persistentDataPath/chubiki.db`)
 
-Создать базу и все 3 таблицы (`Players`, `GameSaves`, `GameRecords`) с нуля вручную:
+В базе **5 таблиц** и **3 индекса**:
+1. **`Players`** — аккаунты игроков (логин без учёта регистра кириллицы/латиницы + **`PasswordHash` SHA-256**). В Unity работают вкладки **«Вход» / «Регистрация»** и глазик пароля; в консоли — **«1. Вход / 2. Регистрация / 3. Гость / 0. Выход»**.
+2. **`GameSessions`** — история всех партий (`StartedAt`, `EndedAt`, `Score`, результат **`win` / `lose` / `quit`**) и «Моя статистика».
+3. **`GameRecords`** — таблица рекордов (до 100 записей, `JOIN Players` + **`GROUP BY p.Id`** — по 1 лучшему результату на игрока).
+4. **`GameSaves`** — 1 слот сохранения незавершённой партии на игрока (upsert и выбор **«Продолжить / Новая игра»** при входе).
+5. **`GameContent`** — игровой контент (12 записей: 4 Чубика с колонкой **`RoleType = 'Serious' / 'Comic'`** + 8 подсказок), загружается из БД при старте.
+
+Создать базу, все 5 таблиц, индексы и начальный контент с нуля вручную:
 ```bash
 sqlite3 chubiki.db < db.sql
 ```
@@ -82,8 +92,8 @@ sqlite3 chubiki.db < db.sql
 ```text
 chubikiElifBulisheva/
 ├── Chubiki/
-│   ├── Models/               # Pure C# модели, CharacterRole -> SeriousCharacter / ComicCharacter, GameSaveData
-│   ├── Systems/              # Pure C# логика (GameEngine, SqliteDatabaseStore, DialogueManager, RecordManager и др.)
+│   ├── Models/               # Pure C# модели (Player, CharacterRole -> SeriousCharacter/ComicCharacter, AuthResult, PlayerStats, GameContentItem, GameSaveData и др.)
+│   ├── Systems/              # Pure C# логика (GameEngine, SqliteDatabaseStore, DialogueManager, RecordManager, ChallengeManager и др.)
 │   ├── Exceptions/           # ChubikiGameException
 │   ├── Data/Dialogues/       # 7 JSON-сценариев (00_intro..05_outro + 01_plob_help)
 │   ├── ConsoleUI/            # Консольная версия (Program, ConsoleRenderer, InputValidator)
@@ -91,17 +101,17 @@ chubikiElifBulisheva/
 ├── UnityProject/
 │   ├── Assets/
 │   │   ├── Art/              # Спрайты, бабочка, стрелки, холмы, округлый шрифт, UI-рамки Kenney
-│   │   ├── Editor/           # ChubikiSceneSetup, ChubikiBuildTools, UnityAutoSave, UnityMcpBridge
+│   │   ├── Resources/        # Озвучка Чубиков (blum1–6.ogg) и спрайты игрока (playerstand/playergo)
+│   │   ├── Editor/           # ChubikiSceneSetup, ChubikiBuildTools, ChubikiPlayerSpriteImporter, UnityAutoSave
 │   │   ├── Scenes/           # SampleScene.unity
 │   │   ├── Scripts/          # Зеркало Core/ и Unity/ для сборки в Unity
 │   │   └── StreamingAssets/  # Копии JSON-диалогов
-├── db.sql                    # SQL-скрипт создания базы и таблиц с нуля
-├── CHANGELOG.txt             # Журнал изменений по версиям (до v0.8)
-├── TZ_Bulisheva.docx         # Техническое задание (разделы 5.1–5.9)
-├── TESTS_Bulisheva.docx      # Таблица тестов (12 кейсов)
-├── README.txt                # Текстовая версия инструкции (по формату ТЗ)
+├── db.sql                    # SQL-скрипт создания 5 таблиц, 3 индексов и 12 записей GameContent с нуля
+├── CHANGELOG.txt             # Журнал изменений по версиям (v0.1–v1.0)
+├── TZ_Bulisheva.docx         # Техническое задание (OOXML Word, разделы 5.1–5.11 + PNG ER-диаграмма)
+├── TESTS_Bulisheva.docx      # Таблица тестов (OOXML Word, 15 тест-кейсов)
 ├── README.md                 # Оформленная документация для GitHub
-└── GUIDE_CSHARP_SQL_TZ.md    # Полный разбор всех 46 C#-файлов и SQLite
+└── GUIDE_CSHARP_SQL_TZ.md    # Подробный разбор всех C#-файлов и SQLite
 ```
 
 ---
