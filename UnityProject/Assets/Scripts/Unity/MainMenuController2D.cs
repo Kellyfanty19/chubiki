@@ -78,6 +78,9 @@ namespace Chubiki.UnityBridge
         private TMP_Text? _loginTabText, _registerTabText, _submitButtonText;
         private Slider? _masterVolSlider, _voiceVolSlider, _sfxVolSlider, _musicVolSlider;
         private TMP_Text? _masterVolLabel, _voiceVolLabel, _sfxVolLabel, _musicVolLabel, _muteBtnText;
+        private GameObject? _resumePromptCard;
+        private TMP_Text? _resumePromptDetailsText;
+        private UserAccount? _pendingAuthAccount;
         private Vector2 _plobStart, _blimStart, _nanoStart, _dapStart;
         private bool _positionsCached, _isSubmittingLogin, _isIntroPlaying, _isRegisterMode, _showPasswordPlain;
         private Coroutine? _activeIntroRoutine;
@@ -694,19 +697,86 @@ namespace Chubiki.UnityBridge
 
             if (storyController != null)
             {
-                AuthResult auth = storyController.AuthenticateAndBeginGame(
-                    rawLogin, rawPassword, _isRegisterMode, playIntroDialogue: heroLineText == null);
-                if (!auth.Success)
+                var (auth, existingSave) = storyController.AuthenticateAccount(rawLogin, rawPassword, _isRegisterMode);
+                if (!auth.Success || auth.Account is null)
                 {
                     if (loginErrorText != null) loginErrorText.text = auth.ErrorMessage;
                     return;
                 }
+
+                if (loginErrorText != null) loginErrorText.text = string.Empty;
+                StopActiveIntroRoutine();
+                _isSubmittingLogin = false;
+
+                if (existingSave is not null)
+                {
+                    ShowResumePromptCard(auth.Account, existingSave);
+                    return;
+                }
+
+                HideAllPanels();
+                storyController.BeginSessionForAccount(auth.Account, resumeSave: false, playIntroDialogue: heroLineText == null);
+                return;
             }
 
             if (loginErrorText != null) loginErrorText.text = string.Empty;
             StopActiveIntroRoutine();
             _isSubmittingLogin = false;
             HideAllPanels();
+        }
+
+        /// <summary>Показывает выбор «Продолжить / Новая игра», если у аккаунта найдено незавершённое сохранение.</summary>
+        private void ShowResumePromptCard(UserAccount account, GameSaveData save)
+        {
+            _pendingAuthAccount = account;
+            if (introRegistrationPanel == null)
+            {
+                HideAllPanels();
+                storyController?.BeginSessionForAccount(account, resumeSave: true, playIntroDialogue: heroLineText == null);
+                return;
+            }
+
+            if (_resumePromptCard == null)
+            {
+                _resumePromptCard = new GameObject("ResumePromptCard", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                _resumePromptCard.transform.SetParent(introRegistrationPanel.transform, false);
+                var rt = _resumePromptCard.GetComponent<RectTransform>();
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = new Vector2(575.5f, 0f);
+                rt.sizeDelta = new Vector2(520f, 250f);
+                _resumePromptCard.GetComponent<Image>().color = new Color(1f, 0.94f, 0.96f, 0.98f);
+
+                CreateUiText(_resumePromptCard.transform, "Title", "НАЙДЕНО СОХРАНЕНИЕ", new Vector2(0f, 76f), new Vector2(460f, 40f), 26f, new Color(0.84f, 0.22f, 0.44f, 1f), FontStyles.Bold, TextAlignmentOptions.Center);
+                _resumePromptDetailsText = CreateUiText(_resumePromptCard.transform, "Details", "", new Vector2(0f, 18f), new Vector2(460f, 64f), 20f, new Color(0.22f, 0.16f, 0.20f, 1f), FontStyles.Normal, TextAlignmentOptions.Center);
+
+                var (_, contBg, contTxt) = EnsureCardButton(_resumePromptCard.transform, "Btn_ResumeSave", "Продолжить", new Vector2(-120f, -66f), new Vector2(215f, 52f), 20f, () => ResolveResumePrompt(true));
+                contBg.color = new Color(0.92f, 0.34f, 0.53f, 1f);
+                contTxt.color = Color.white;
+
+                var (_, newBg, newTxt) = EnsureCardButton(_resumePromptCard.transform, "Btn_StartFresh", "Новая игра", new Vector2(120f, -66f), new Vector2(215f, 52f), 20f, () => ResolveResumePrompt(false));
+                newBg.color = Color.white;
+                newTxt.color = new Color(0.22f, 0.16f, 0.20f, 1f);
+            }
+
+            int found = 0;
+            foreach (var st in save.Chubiks.Values) if (st.IsFound) found++;
+            if (_resumePromptDetailsText != null)
+                _resumePromptDetailsText.text = $"Игрок: {account.Nickname}\nСобрано: {found}/4 • Сложность: {save.Difficulty}";
+
+            SetAuthCardButtonsVisible(false);
+            if (loginInput != null) loginInput.gameObject.SetActive(false);
+            if (passwordInput != null) passwordInput.gameObject.SetActive(false);
+            _resumePromptCard.SetActive(true);
+        }
+
+        private void ResolveResumePrompt(bool resumeSave)
+        {
+            UserAccount? acc = _pendingAuthAccount;
+            _pendingAuthAccount = null;
+            if (_resumePromptCard != null) _resumePromptCard.SetActive(false);
+            HideAllPanels();
+            if (acc is not null && storyController != null)
+                storyController.BeginSessionForAccount(acc, resumeSave, playIntroDialogue: heroLineText == null);
         }
 
         public void OnSkipIntroClicked()
@@ -788,6 +858,7 @@ namespace Chubiki.UnityBridge
         {
             if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
             if (skipIntroButton != null) skipIntroButton.gameObject.SetActive(false);
+            if (_resumePromptCard != null) _resumePromptCard.SetActive(false);
             if (loginCard != null) loginCard.SetActive(true);
             if (passwordDisplayText != null) passwordDisplayText.gameObject.SetActive(false);
             if (loginInput != null)
@@ -816,6 +887,8 @@ namespace Chubiki.UnityBridge
 
             bool cardVisible = loginCard != null;
             _showPasswordPlain = false;
+            _pendingAuthAccount = null;
+            if (_resumePromptCard != null) _resumePromptCard.SetActive(false);
             if (loginCard != null) loginCard.SetActive(false);
             if (loginInput != null)
             {
@@ -924,10 +997,21 @@ namespace Chubiki.UnityBridge
                 ? storyController.GetTopRecords(100)
                 : System.Array.Empty<GameRecord>();
 
+            PlayerStats? stats = storyController != null ? storyController.GetCurrentPlayerStats() : null;
             if (savesMetaText != null)
-                savesMetaText.text = playerCount > 0
-                    ? $"Игроков в SQL: {playerCount}   •   Показано записей: {records.Count} (до 100)"
+            {
+                string topLine = playerCount > 0
+                    ? $"Игроков в SQL: {playerCount} • Лучший результат каждого (GROUP BY): {records.Count} (до 100)"
                     : $"Показано записей: {records.Count} (до 100)";
+                string statsLine = stats is not null
+                    ? $"\nМоя статистика ({stats.Nickname}): партий {stats.TotalSessions} • побед {stats.Wins} • пораж. {stats.Losses} • выходов {stats.Quits} • рекорд {stats.BestFoundCount}/4"
+                    : string.Empty;
+                savesMetaText.rectTransform.sizeDelta = new Vector2(1080f, stats is not null ? 54f : 34f);
+                savesMetaText.enableAutoSizing = true;
+                savesMetaText.fontSizeMin = 15f;
+                savesMetaText.fontSizeMax = 20f;
+                savesMetaText.text = topLine + statsLine;
+            }
 
             if (savesContent != null)
             {

@@ -59,7 +59,7 @@ namespace Chubiki.ConsoleUI
                 Console.WriteLine($"  Текущий игрок: {account.Nickname}{(account.Id > 0 ? " (SQLite)" : " (Гость — без сохранения)")}");
                 renderer.ShowMainMenu();
 
-                int menuChoice = InputValidator.ReadIntInRange("Выберите пункт меню", 0, 3);
+                int menuChoice = InputValidator.ReadIntInRange("Выберите пункт меню", 0, 4);
                 keepRunning = HandleMenuSelection(menuChoice, engine, renderer, account);
             }
 
@@ -133,6 +133,12 @@ namespace Chubiki.ConsoleUI
                 case 3:
                     ShowRecordsSafe(engine, renderer);
                     return true;
+                case 4:
+                    renderer.ShowPlayerStats(
+                        account.Id > 0 ? engine.GetPlayerStats(account.Id) : null,
+                        account.Id <= 0,
+                        engine.GetRandomDatabaseTip());
+                    return true;
                 default:
                     Console.WriteLine("\nДо встречи в белом пространстве Чубиков!");
                     return false;
@@ -187,8 +193,7 @@ namespace Chubiki.ConsoleUI
                     CharacterRole? chosen = SelectNextChubik(engine, renderer);
                     if (chosen is null)
                     {
-                        engine.SaveProgressToSql();
-                        engine.StopSession();
+                        engine.QuitSession();
                         return false;
                     }
 

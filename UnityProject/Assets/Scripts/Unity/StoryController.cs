@@ -307,25 +307,49 @@ namespace Chubiki.UnityBridge
             if (hud != null) hud.SetChallengeFocusMode(active, hideMinimap);
         }
 
-        /// <summary>Выполняет вход или регистрацию с проверкой пароля SHA-256 и при успехе запускает игру.</summary>
-        public AuthResult AuthenticateAndBeginGame(string login, string password, bool isRegisterMode, bool playIntroDialogue = true)
+        public UserAccount? CurrentAccount { get; private set; }
+
+        /// <summary>Проверяет логин/пароль в SQLite и возвращает найденное сохранение (если есть), не запуская партию до выбора игрока.</summary>
+        public (AuthResult Auth, GameSaveData? ExistingSave) AuthenticateAccount(string login, string password, bool isRegisterMode)
         {
-            if (Engine is null) return AuthResult.Fail("Игровое ядро не инициализировано.");
+            if (Engine is null) return (AuthResult.Fail("Игровое ядро не инициализировано."), null);
             AuthResult auth = isRegisterMode
                 ? Engine.RegisterAccount(login, password)
                 : Engine.LoginAccount(login, password);
-            if (!auth.Success || auth.Account is null) return auth;
+            if (!auth.Success || auth.Account is null) return (auth, null);
 
-            BeginGameForAuthenticatedAccount(auth.Account, playIntroDialogue);
+            CurrentAccount = auth.Account;
+            GameSaveData? existing = !isRegisterMode && auth.Account.Id > 0 ? Engine.PeekSavedGame(auth.Account.Id) : null;
+            return (auth, existing);
+        }
+
+        /// <summary>Запускает выбранный режим для вошедшего аккаунта: продолжить сохранение или начать новую партию.</summary>
+        public void BeginSessionForAccount(UserAccount account, bool resumeSave, bool playIntroDialogue = true)
+        {
+            CurrentAccount = account;
+            BeginGameForAuthenticatedAccount(account, resumeSave, playIntroDialogue);
+        }
+
+        public PlayerStats? GetCurrentPlayerStats() =>
+            Engine is not null && CurrentAccount is not null && CurrentAccount.Id > 0
+                ? Engine.GetPlayerStats(CurrentAccount.Id)
+                : null;
+
+        /// <summary>Выполняет вход или регистрацию с проверкой пароля SHA-256 и при успехе запускает игру.</summary>
+        public AuthResult AuthenticateAndBeginGame(string login, string password, bool isRegisterMode, bool playIntroDialogue = true)
+        {
+            var (auth, existing) = AuthenticateAccount(login, password, isRegisterMode);
+            if (!auth.Success || auth.Account is null) return auth;
+            BeginGameForAuthenticatedAccount(auth.Account, existing is not null, playIntroDialogue);
             return auth;
         }
 
-        private void BeginGameForAuthenticatedAccount(UserAccount account, bool playIntroDialogue)
+        private void BeginGameForAuthenticatedAccount(UserAccount account, bool resumeSave, bool playIntroDialogue)
         {
             if (Engine is null) return;
             ResetWorldForNewSession();
 
-            GameSaveData? resumed = Engine.TryResumeAccount(account);
+            GameSaveData? resumed = resumeSave ? Engine.TryResumeAccount(account) : null;
             SetHudVisible(true);
 
             if (resumed is not null)
@@ -537,7 +561,7 @@ namespace Chubiki.UnityBridge
 
         public void ReturnToMainMenu()
         {
-            SaveProgressToSql();
+            Engine?.QuitSession();
             ChubikiAudioManager2D.Instance?.StopChubikVoice();
             ResetSessionFlags(stopEngine: true);
             SetDialogueBoxVisible(false);

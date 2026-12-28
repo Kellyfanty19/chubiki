@@ -18,6 +18,7 @@ namespace Chubiki.Systems
         private readonly Stopwatch _sessionTimer = new();
         private readonly Random _rng = new();
         private double _elapsedOffsetSeconds;
+        private int _activeDbSessionId;
 
         public Player Player { get; private set; }
         public DifficultySettings Difficulty { get; private set; }
@@ -68,6 +69,13 @@ namespace Chubiki.Systems
         public List<GameRecord> LoadTopRecords(int limit = 100) => RecordRepository.LoadTopRecords(limit);
         public int GetRegisteredPlayerCount() => PlayerRegistry?.GetRegisteredPlayerCount() ?? 0;
         public bool TestDatabaseConnection() => SqliteStore?.TestConnection() ?? false;
+        public PlayerStats? GetPlayerStats(int playerId) => SqliteStore?.GetPlayerStats(playerId);
+        public List<GameContentItem> GetDatabaseTips() => SqliteStore?.LoadGameContent("Tip") ?? new List<GameContentItem>();
+        public string? GetRandomDatabaseTip()
+        {
+            List<GameContentItem> tips = GetDatabaseTips();
+            return tips.Count > 0 ? tips[_rng.Next(tips.Count)].BodyText : null;
+        }
 
         public AuthResult RegisterAccount(string nickname, string password) =>
             PlayerRegistry is not null
@@ -129,6 +137,7 @@ namespace Chubiki.Systems
             }
 
             RecalculateAverageMood();
+            _activeDbSessionId = userId is > 0 && SqliteStore is not null ? SqliteStore.StartSession(userId.Value, Difficulty.Level) : 0;
             _sessionTimer.Restart();
             IsSessionActive = true;
             OnActiveChubikChanged?.Invoke(null);
@@ -162,6 +171,7 @@ namespace Chubiki.Systems
             }
 
             RecalculateAverageMood();
+            _activeDbSessionId = userId > 0 && SqliteStore is not null ? SqliteStore.StartSession(userId, Difficulty.Level) : 0;
             _sessionTimer.Restart();
             IsSessionActive = true;
             OnActiveChubikChanged?.Invoke(null);
@@ -300,9 +310,26 @@ namespace Chubiki.Systems
         public GameRecord FinalizeVictoryRecord() => SaveSessionRecord(GetEndingSummary().Title, true);
         public GameRecord FinalizeDefeatRecord() => SaveSessionRecord("Проигрыш", false);
 
+        /// <summary>Сохраняет прогресс в GameSaves, закрывает GameSessions со статусом 'quit' и останавливает сессию.</summary>
+        public void QuitSession()
+        {
+            SaveProgressToSql();
+            EndActiveDbSession("quit", "Выход в меню");
+            StopSession();
+        }
+
+        private void EndActiveDbSession(string result, string endingTitle)
+        {
+            if (_activeDbSessionId <= 0 || SqliteStore is null) return;
+            int score = FoundCount * 100 + Player.Mood;
+            SqliteStore.EndSession(_activeDbSessionId, ElapsedSeconds, Player.Mood, FoundCount, score, result, endingTitle);
+            _activeDbSessionId = 0;
+        }
+
         private GameRecord SaveSessionRecord(string endingTitle, bool raiseVictory)
         {
             StopSession();
+            EndActiveDbSession(raiseVictory ? "win" : "lose", endingTitle);
             ClearSavedProgress();
             var record = new GameRecord(Player.Name, Player.ElapsedSeconds, Player.Mood, Difficulty.Level, DateTime.Now, Player.UserId, FoundCount, endingTitle);
             RecordRepository.SaveRecord(record);
@@ -336,12 +363,32 @@ namespace Chubiki.Systems
             "plob" => "Плоб", "blim" => "Блим", "nano" => "Нано", "dap" => "Дап", _ => id
         };
 
-        private static List<CharacterRole> CreateDefaultChubiks() => new()
+        /// <summary>Загружает Чубиков из таблицы SQLite GameContent по колонке RoleType (при сбое БД — резервный список).</summary>
+        private List<CharacterRole> CreateDefaultChubiks()
         {
-            new SeriousCharacter("Plob", "Blue", "Левая сторона карты (синий след)", 12, "01_plob.json", "PlobWall", 4),
-            new SeriousCharacter("Blim", "Pink", "Зона «хмуря» (розовая буря)", 14, "02_blim.json", "BlimGaze", 3),
-            new ComicCharacter("Nano", "Yellow", "Центр сверху (белая равнина)", 10, "03_nano.json", "NanoEscort", 95),
-            new ComicCharacter("Dap", "Orange", "Цветочная поляна рядом с Блимом", 15, "04_dap.json", "DapHills", 90)
-        };
+            List<GameContentItem>? rows = SqliteStore?.LoadGameContent("Chubik");
+            if (rows is { Count: > 0 })
+            {
+                var loaded = new List<CharacterRole>(rows.Count);
+                foreach (GameContentItem item in rows)
+                {
+                    if (string.IsNullOrWhiteSpace(item.Name) || string.IsNullOrWhiteSpace(item.DialogueFile)) continue;
+                    int trait = item.TraitValue > 0 ? item.TraitValue : (item.RoleType.Equals("Serious", StringComparison.OrdinalIgnoreCase) ? 3 : 90);
+                    CharacterRole role = item.RoleType.Equals("Serious", StringComparison.OrdinalIgnoreCase)
+                        ? new SeriousCharacter(item.Name, item.Color, item.Location, item.BaseMoodBonus, item.DialogueFile, item.ChallengeId, trait)
+                        : new ComicCharacter(item.Name, item.Color, item.Location, item.BaseMoodBonus, item.DialogueFile, item.ChallengeId, trait);
+                    loaded.Add(role);
+                }
+                if (loaded.Count > 0) return loaded;
+            }
+
+            return new List<CharacterRole>
+            {
+                new SeriousCharacter("Plob", "Blue", "Левая сторона карты (синий след)", 12, "01_plob.json", "PlobWall", 4),
+                new SeriousCharacter("Blim", "Pink", "Зона «хмуря» (розовая буря)", 14, "02_blim.json", "BlimGaze", 3),
+                new ComicCharacter("Nano", "Yellow", "Центр сверху (белая равнина)", 10, "03_nano.json", "NanoEscort", 95),
+                new ComicCharacter("Dap", "Orange", "Цветочная поляна рядом с Блимом", 15, "04_dap.json", "DapHills", 90)
+            };
+        }
     }
 }
