@@ -1,48 +1,64 @@
 # CHANGELOG — Chubiki (Чубики)
 
-## v1.0 · 27.12.2026 (Финальный релиз)
-+ Добавлены пиксель-арт спрайты главного игрока (`playerstand.png` в покое и `playergo.png` при движении) с авто-импортером `ChubikiPlayerSpriteImporter` (`FilterMode.Point`, `PPU = 24`) и корректным разворотом влево/вправо в `PlayerMovement2D`.
-+ Подключена голосовая озвучка диалогов Чубиков (`blum1.ogg`–`blum4.ogg` для обычных реплик, `blum5.ogg` для грустных, `blum6.ogg` для злых/напряжённых) в `ChubikiAudioManager2D` и `StoryController`.
-+ Распределены уровни сложности `Easy` / `Medium` / `Hard` на все 4 мини-испытания (`PlobWall`, `BlimGaze`, `NanoRunAway`/`NanoEscort`, `DapHills`), консольные испытания (`ChallengeManager`) и ветки психологии диалогов (`02_blim.json`, `03_nano.json`, `04_dap.json`).
-+ Добавлена ER-диаграмма базы данных `chubiki.db` в `TZ_Bulisheva.docx` и запись `v0.7` (БД) в `CHANGELOG.txt`.
+## v1.0 · 28.12.2026 (Финальный релиз + полная схема SQLite + OOXML-документы)
++ Добавлена полноценная авторизация в SQLite по логину и паролю с хешированием **SHA-256** (`Players.PasswordHash`, `AuthResult`, `TestConnection()`, проверка занятого логина в кириллице и неверного пароля).
++ В Unity 2D декоративный автопароль заменён на настоящее поле ввода пароля (`TMP_InputField`, `ContentType.Password`), рабочие вкладки **`Вход`** / **`Регистрация`** прямо поверх карточки `Registration.png`, иконку глазика `👁` и нижнюю кнопку **`Войти` / `Зарегистрироваться`**.
++ В консоли добавлены стартовый экран **`1. Вход / 2. Регистрация / 3. Гость / 0. Выход`**, маскированный ввод пароля со звёздочками `*`, предупреждение при недоступной БД и пункт **`4. Моя статистика (SQLite)`**.
++ Добавлена таблица **`GameSessions`** (`win` / `lose` / `quit`, `StartedAt`, `EndedAt`, `Score`), `GROUP BY p.Id` в рейтинге (1 лучший результат на игрока), личная статистика `PlayerStats` и таблица контента **`GameContent`** (12 записей: 4 Чубика с `RoleType = 'Serious' / 'Comic'` + 8 подсказок) с загрузкой из БД при старте.
++ В Unity добавлена карточка выбора **`Продолжить / Новая игра`** при наличии сохранения в `GameSaves`, а также подпись названия, версии `v1.0` и автора на `MainMenuPanel`.
++ Добавлены спрайты главного игрока (`playerstand.png` в покое и `playergo.png` при движении) с авто-импортером `ChubikiPlayerSpriteImporter` (`FilterMode.Point`, `PPU = 24`) и разворотом влево/вправо.
++ Подключена и нормализована голосовая озвучка Чубиков (`blum1.ogg`–`blum4.ogg` обычные, `blum5.ogg` грустные, `blum6.ogg` злые; громкость выровнена до −16..−19 dB) и добавлены настройки звука в меню паузы **`Esc`** (общий, голос «блюм», SFX, музыка, Mute `[M]`, `PlayerPrefs`).
++ Распределены уровни сложности `Easy` / `Medium` / `Hard` на все 4 мини-испытания (`PlobWall`, `BlimGaze`, `NanoRunAway`/`NanoEscort`, `DapHills`), консольные испытания и ветки психологии диалогов.
+* Исправлена инкапсуляция в `Player.cs` (`private set` для `Name`, `Mood`, `ElapsedSeconds`, `UserId`; конструктор `Player(string name)`; методы `ChangeMood`, `SetMood`, `SetElapsedSeconds`, `AssignUserId`, `IsAlive`).
+* Убрана проверка `is SeriousCharacter` в `ChallengeManager.cs` — заменена на полиморфный метод `GetChallengePatience(DifficultySettings)` с `override` в `SeriousCharacter`.
+* Исправлен расчёт высоты строк (`childControlHeight = true`, отцепление до `Destroy`, `LayoutRebuilder`) в таблице рекордов Unity `SavesPanel`.
+* Выровнены версии/пути в `README.md` (`Data/chubiki.db` для консоли), обновлены `CHANGELOG.txt`, `TZ_Bulisheva.docx` (настоящий OOXML Word, разделы 5.1–5.11 + встроенная PNG ER-диаграмма всех 5 таблиц) и `TESTS_Bulisheva.docx` (настоящий OOXML Word, 15 тест-кейсов).
 
-## v0.8 · 24.12.2026 (Доработка по отзывам тестировщиков + SQL-сохранения)
+## v0.8 · 24.12.2026 (Доработка по отзывам тестировщиков)
 * Исправлены помехи других Чубиков и исчезновение холмов во время квеста Дапа: добавлены `IsAnySpatialChallengeActive`, точечная отмена `CancelChallengeFor(id)` вместо глобального `ResetAllChallenges()`, блокировка `[E]` на других NPC во время испытания и приоритет опускания холмов на `[E]` (**строка 1**, Аружан Баталова).
 * Исправлен квест бабочки на `Easy` и перехват `[E]` Плобом: увеличена дистанция следования Плоба (`4.1f` без бабочки / `2.1f` с бабочкой), добавлен единый арбитр `[E]` (`CanButterflyHandleInteract` / `CanNpcHandleInteract`) с высшим приоритетом бабочки, увеличена и перекрашена точка `ButterflyDot` на мини-карте (`12px`, `#22D3EE`) (**строка 2**, Бихтер Алиса).
-* Исправлен баг GUI в начале игры: скрытие всех 3 кнопок выбора (`ChoiceBtn_0..2`) до показа окна интро, чистое стартовое состояние панелей в `Awake()`, константные пропорциональные якоря кнопок главного меню `MainMenuButtonLayout` (**строка 6**, Сырым).
+* Исправлен баг GUI в начале игры: скрытие кнопок выбора (`ChoiceBtn_0..2`) до показа интро, чистое стартовое состояние панелей в `Awake()`, константные пропорциональные якоря кнопок главного меню `MainMenuButtonLayout` (**строка 6**, Сырым).
 * Исправлено зависание 4-го (последнего) Чубика перед подиумом: блок движения `_isMovingToRegistration` перенесён выше раннего выхода при `IsReadyForFinale` (**строка 7**, Мирас).
-+ Добавлен экран предтуториала «КАК ИГРАТЬ» (`TutorialPanel`) при старте новой игры с объяснением управления, мини-карты и шкалы настроения (**строки 3 и 5**, Самир и Милара; пожелание Милары).
-+ Добавлен плавный разгон (бег) на `Shift` до ×1.65 скорости в `PlayerMovement2D.cs`, а также упоминание `Shift` в обучении и правилах (пожелание Матвея).
-+ Добавлены `try/catch`, аварийное восстановление `ForceRecoverFromDialogueError`, защита от спама кнопок (`_lastDialogueActionFrame`, отключение `EventSystem` navigation), фикс `HidePauseMenu()` (пауза больше не прячет активное окно диалога) и анти-софтлок сторож в `StoryController.Update()` (пожелание Мираса).
-+ Добавлены динамические подсказки Плоба по реальным координатам бабочки и статусам Чубиков (`ResolveDynamicNodeContent`), убраны устаревшие упоминания бабочки на подиуме и исправлены реплики Дапа в `04_dap.json` (пожелание Сырыма).
-+ Реализовано сохранение незавершённого прогресса в SQLite (таблица `GameSaves`) и повторный вход в тот же аккаунт по логину без учёта регистра (включая кириллицу), исправлен баг `ApplyMoodChange` при `ActiveChubik == null` и разделены реплики Блима на попадание/промах в ритм-игре.
-+ Обновлён справочник `GUIDE_CSHARP_SQL_TZ.md` и техническое задание `TZ_Bulisheva.docx`.
-+ Добавлен `db.sql` (создание всех 3 таблиц SQLite и индексов с нуля), заполнены `TZ_Bulisheva.docx` (5.1–5.9), `TESTS_Bulisheva.docx` (12 кейсов), обновлены `README.md` и `README.txt`.
-+ Отполирована консольная версия (`ChallengeManager` поддерживает `PlobFollow`/`PlobLeave`/`ChubikLeave`, SQL-сохранения и `[УШЁЛ]` в `Program.cs`/`ConsoleRenderer.cs`, версия `v0.8` на заставке), закешированы `Image` кнопок выбора в `StoryController.cs`.
-+ Настроен автозапуск билда в родном разрешении экрана (`FullScreenWindow` 16:9, переключение в окно по `F11` / `Alt+Enter`).
-* Обновлён спрайт главного меню, оформлен README.md с инструкцией по db.sql и приведены в порядок ветки main и unity-scenes.
++ Добавлен экран предтуториала «КАК ИГРАТЬ» (`TutorialPanel`) с объяснением управления, мини-карты и шкалы настроения (**строки 3 и 5**, Самир и Милара; пожелание Милары).
++ Добавлен плавный разгон (бег) на `Shift` до ×1.65 скорости в `PlayerMovement2D.cs` (пожелание Матвея).
++ Добавлены `try/catch`, аварийное восстановление `ForceRecoverFromDialogueError`, защита от спама кнопок, фикс `HidePauseMenu()` и анти-софтлок watchdog в `StoryController.Update()` (пожелание Мираса).
++ Добавлены динамические подсказки Плоба по реальным координатам бабочки и статусам Чубиков (`ResolveDynamicNodeContent`), исправлены реплики Дапа в `04_dap.json` (пожелание Сырыма).
++ Настроен автозапуск билда в родном разрешении экрана (`FullScreenWindow` 16:9, переключение по `F11` / `Alt+Enter`).
+План v1.0: пароли SHA-256, `GameSessions`, `GameContent`, спрайты игрока, озвучка `blum1–6`, ООП-полировка и OOXML-документы.
 
 ## v0.7 · 23.12.2026 (База данных SQLite)
-+ Реализовано хранилище `SqliteDatabaseStore` (`Chubiki/Systems/SqliteDatabaseStore.cs`) на базе встроенной библиотеки `libsqlite3` с автоматическим созданием базы `chubiki.db` и откатом на `records.txt` при недоступности БД.
-+ Добавлены 3 таблицы и скрипт `db.sql`: `Players` (учётные записи с регистронезависимым входом по логину, включая кириллицу), `GameRecords` (история партий и рейтинг Топ-100 с `JOIN Players`) и `GameSaves` (сохранение прогресса незавершённой партии с `INSERT ... ON CONFLICT DO UPDATE` и удалением после финала).
++ Реализовано хранилище `SqliteDatabaseStore` (`Chubiki/Systems/SqliteDatabaseStore.cs`) на базе `libsqlite3` с автосозданием `chubiki.db` и откатом на `records.txt`.
++ Добавлены базовые таблицы и скрипт `db.sql`: `Players` (регистронезависимый вход по логину), `GameRecords` (рейтинг Топ-100 с `JOIN Players`) и `GameSaves` (сохранение прогресса с `ON CONFLICT DO UPDATE` и удалением после финала).
 + Все SQL-запросы переведены на параметризованный биндинг (`?1`, `?2`, ...), добавлены индексы `idx_game_records_player` и `idx_game_records_rank`.
-+ Выполнено: часть A (регистрация и повторный вход по логину), часть B (таблица партий и рекорды с `JOIN`), часть D (сохранение/продолжение/удаление прогресса), часть F (индексы).
-План v0.8: исправление замечаний тестировщиков (строки 1–7), предтуториал, разгон на Shift, `try/catch` watchdog и авто-разрешение билда.
+План v0.8: исправление замечаний тестировщиков (строки 1–7), предтуториал, разгон на `Shift` и `try/catch` watchdog.
 
-## v0.1–v0.11 (Архитектура ядра C# + Unity 2D Bridge) — 2026-12-15
-- Приведены в порядок имена файлов и папок по ТЗ: `Chubiki/`, `CHANGELOG.txt`, `README.txt`, `TESTS_Bulisheva.docx`.
-- Инициализирован проект `Chubiki/Chubiki.csproj` с изоляцией `UnityBridge/` и автокопированием `Data/`.
-- Реализованы Pure C# модели (`Models/`): `Player`, `CharacterRole`, `SeriousCharacter`, `ComicCharacter`, `DialogueNode`, `DialogueChoice`, `DialogueScene`, `GameRecord`, `DifficultyLevel`, `ChallengeOutcome`.
-- Реализовано пользовательское исключение `Exceptions/ChubikiGameException.cs` (R7).
-- Реализованы Pure C# системы (`Systems/`): `GameEngine` (с C#-событиями для Unity 2D), `DialogueManager` (JSON), `MoodSystem`, `ChallengeManager` (4 испытания: `PlobWall`, `BlimGaze`, `NanoEscort`, `DapHills`), `DifficultySettings` (`Easy`/`Hard`), `RecordManager` (Топ-5 в `records.txt`), `IChallengePrompt`.
-- Созданы все 6 JSON-сценариев диалогов в `Chubiki/Data/Dialogues/` по сюжету `plot.txt`.
-- Реализован консольный интерфейс `ConsoleUI/` (`Program`, `ConsoleRenderer`, `InputValidator`) для проверки требований R1–R9.
-- Реализован слой интеграции под Unity 2D (`UnityBridge/`): `StoryController`, `HudController2D`, `PlayerMovement2D`, `ChubikNPC2D`.
-- Проверена компиляция Roslyn C# 9.0 (0 ошибок, 0 предупреждений) и полное сквозное прохождение игры.
+## v0.6 · 18.12.2026 (Классы, наследование и полиморфизм + Unity 2D интеграция)
++ Реализованы модели в `Chubiki/Models/` (`Player`, `CharacterRole`, `SeriousCharacter`, `ComicCharacter`, `GameRecord`, `DialogueScene`/`Node`/`Choice`, `DifficultyLevel`, `ChallengeOutcome`).
++ Реализовано наследование `CharacterRole` → `SeriousCharacter` (Плоб, Блим) и `ComicCharacter` (Нано, Дап) с `override` методов `Greet()`, `ReactToChoice()`, `RunChallenge()` в общем `List<CharacterRole>`.
++ Интегрированы Unity 6.7 HUD (`HudController2D`), главное меню (`MainMenuController2D`), 4 пространственных мини-испытания (`ChubikChallenge2D`), случайная расстановка героев, анимации (`ChubikAnimator2D`) и прокручиваемая таблица рекордов.
+План v0.7: подключение локальной базы SQLite (`chubiki.db`) и скрипта `db.sql`.
 
-## v0.12 (Unity 6.7 HUD + Главное меню и Интро-регистрация) — 2026-12-16
-- `UnityBridge/HudController2D.cs`: переведён на `TMPro.TMP_Text` (`TextMeshProUGUI`) для Unity 6.7.
-- `UnityBridge/StoryController.cs`: убран автостарт сессии из `Start()` (при запуске открывается `MainMenuPanel`, движение заблокировано, HUD скрыт); добавлены `BeginGameWithLogin(string)`, `ReturnToMainMenu()` и `GetTopRecords()`.
-- `UnityBridge/MainMenuController2D.cs`: добавлен контроллер для `MainMenuPanel` (`Play`, `Rules`, `Saves`, `Exit`), `RulesPanel`, `SavesPanel` и `IntroRegistrationPanel` (5-секундный таймер интро, поле `TMP_InputField` для логина и анимация звёздочек `********` для пароля).
-- Создано и обновлено подробное руководство по интеграции в Unity 6.7 (`whaidid.txt`).
+## v0.5 · 16.12.2026 (JSON-диалоги и списки объектов)
++ Созданы ветвящиеся JSON-сценарии в `Chubiki/Data/Dialogues/` (`00_intro`..`05_outro`, `01_plob_help`) и `DialogueManager`.
++ Добавлены списки `List<CharacterRole>`, `List<DialogueNode>`, `List<DialogueChoice>`, `List<GameRecord>` и массивы реплик/дорожек.
+План v0.6: классы, наследование, полиморфизм и Unity 2D-сцена.
 
+## v0.4 · 15.12.2026 (Декомпозиция на методы и короткий Main)
++ Логика вынесена из `Program.Main()` (6 строк, 4 вызова) в методы с английскими именами, параметрами и возвращаемыми значениями.
++ Весь консольный ввод чисел проходит через единый `InputValidator.ReadIntInRange`.
++ Реализовано собственное исключение `ChubikiGameException`, система настроения `MoodSystem`, `ChallengeManager`, `RecordManager` (`records.txt`) и уровни сложности `Easy` / `Medium` / `Hard`.
+План v0.5: JSON-диалоги и списки объектов.
+
+## v0.3 · 13.12.2026 (Состояние, Random и первая механика)
++ Добавлены переменные состояния партии (настроение, таймер `Stopwatch`, найденные/обиженные Чубики), сброс при старте новой игры и первая ветка взаимодействия.
+План v0.4: разбиение кода на методы и ядро `GameEngine`.
+
+## v0.2 · 11.12.2026 (Главное меню, игровой цикл и проверка ввода)
++ Реализованы главное меню (`Новая игра` / `Правила` / `Рекорды` / `Выход`), игровой цикл `while` и возврат в меню после партии.
++ Добавлена проверка ввода через `int.TryParse` и диапазон (`InputValidator`).
+План v0.3: переменные состояния и первая игровая механика.
+
+## v0.1 · 09.12.2026 (Инициализация проекта и заставка)
++ Создана структура проекта `Chubiki/` (`Chubiki.csproj`, `Models/`, `Systems/`, `Exceptions/`, `ConsoleUI/`, `UnityBridge/`).
++ Добавлена заставка с названием «Чубики», версией и автором (Булишева Элиф, ПО25-К).
+План v0.2: главное меню, игровой цикл и проверка ввода.
