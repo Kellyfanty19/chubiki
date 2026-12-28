@@ -69,12 +69,15 @@ namespace Chubiki.UnityBridge
         [SerializeField] private TMP_Text? passwordDisplayText;
         [SerializeField] private TMP_Text? loginErrorText;
         [SerializeField] private Button? continueButton;
-        [SerializeField] private Button? authModeToggleButton;
-        [SerializeField] private TMP_Text? authModeToggleText;
+        [SerializeField] private Button? loginTabButton;
+        [SerializeField] private Button? registerTabButton;
+        [SerializeField] private Button? passwordEyeButton;
         [SerializeField] private Button? skipIntroButton;
 
+        private Image? _loginTabBg, _registerTabBg;
+        private TMP_Text? _loginTabText, _registerTabText, _submitButtonText;
         private Vector2 _plobStart, _blimStart, _nanoStart, _dapStart;
-        private bool _positionsCached, _isSubmittingLogin, _isIntroPlaying, _isRegisterMode = true;
+        private bool _positionsCached, _isSubmittingLogin, _isIntroPlaying, _isRegisterMode, _showPasswordPlain;
         private Coroutine? _activeIntroRoutine;
         private GameObject? _returnPanelAfterSaves;
 
@@ -147,111 +150,212 @@ namespace Chubiki.UnityBridge
             UpdateAuthModeLabels();
         }
 
-        /// <summary>Заменяет декоративный автопароль на реальное поле ввода TMP_InputField (Password) и добавляет кнопку режима Вход/Регистрация.</summary>
+        /// <summary>Привязывает вкладки «Вход» / «Регистрация», поля логина/пароля, глазик и кнопку подтверждения поверх карточки Registration.png.</summary>
         private void EnsureAuthUiControls()
         {
             if (passwordDisplayText != null) passwordDisplayText.gameObject.SetActive(false);
             if (loginInput == null) return;
 
             Transform parent = loginInput.transform.parent;
-            RectTransform? loginRt = loginInput.GetComponent<RectTransform>();
+            if (parent == null) return;
+
+            // Удаляем старую кнопку переключения под паролем, если она осталась на сцене
+            Transform? oldToggle = parent.Find("AuthModeToggleButton");
+            if (oldToggle != null) oldToggle.gameObject.SetActive(false);
+
+            // Выравниваем поле логина строго по белой строке «Email или телефон» на карточке
+            StyleFlatField(loginInput, new Vector2(575.5f, 59.5f), new Vector2(480f, 38f), "Введите логин...");
+
+            // Создаём/выравниваем поле пароля строго по белой строке «Пароль» на карточке
             if (passwordInput == null)
             {
                 Transform? existing = parent.Find("PasswordInputField");
                 if (existing != null) passwordInput = existing.GetComponent<TMP_InputField>();
             }
-
             if (passwordInput == null)
             {
                 GameObject passGo = Instantiate(loginInput.gameObject, parent);
                 passGo.name = "PasswordInputField";
                 passwordInput = passGo.GetComponent<TMP_InputField>();
-                RectTransform? passRt = passGo.GetComponent<RectTransform>();
-                if (passRt != null && loginRt != null)
-                {
-                    passRt.anchorMin = loginRt.anchorMin;
-                    passRt.anchorMax = loginRt.anchorMax;
-                    passRt.pivot = loginRt.pivot;
-                    passRt.sizeDelta = loginRt.sizeDelta;
-                    float y = passwordDisplayText != null ? passwordDisplayText.rectTransform.anchoredPosition.y : loginRt.anchoredPosition.y - 77f;
-                    passRt.anchoredPosition = new Vector2(loginRt.anchoredPosition.x, y);
-                }
                 if (passwordInput != null)
                 {
                     passwordInput.text = string.Empty;
-                    if (passwordInput.placeholder is TMP_Text ph) ph.text = "Пароль...";
                     passwordInput.onSubmit.RemoveAllListeners();
                 }
             }
-
             if (passwordInput != null)
             {
-                passwordInput.contentType = TMP_InputField.ContentType.Password;
+                StyleFlatField(passwordInput, new Vector2(552f, -30f), new Vector2(432f, 38f), "Пароль...");
                 passwordInput.asteriskChar = '*';
-                passwordInput.ForceLabelUpdate();
+                ApplyPasswordVisibility();
             }
 
-            if (authModeToggleButton == null && parent != null && loginRt != null)
+            // Рабочие вкладки «Вход» и «Регистрация» прямо поверх верхних кнопок карточки
+            (loginTabButton, _loginTabBg, _loginTabText) = EnsureCardButton(parent, "TabLoginButton", "Вход", new Vector2(443.7f, 204.4f), new Vector2(252f, 46f), 20f, () => SetAuthMode(false));
+            (registerTabButton, _registerTabBg, _registerTabText) = EnsureCardButton(parent, "TabRegisterButton", "Регистрация", new Vector2(707.3f, 204.4f), new Vector2(252f, 46f), 20f, () => SetAuthMode(true));
+
+            // Рабочая нижняя белая кнопка «Войти» / «Зарегистрироваться»
+            if (continueButton == null)
             {
-                Transform? existingBtn = parent.Find("AuthModeToggleButton");
-                if (existingBtn != null)
-                {
-                    authModeToggleButton = existingBtn.GetComponent<Button>();
-                    authModeToggleText = existingBtn.GetComponentInChildren<TMP_Text>();
-                }
+                (continueButton, _, _submitButtonText) = EnsureCardButton(parent, "CardSubmitButton", "Войти", new Vector2(575.5f, -171.4f), new Vector2(516f, 48f), 22f, OnConfirmLoginClicked);
+            }
+            else
+            {
+                _submitButtonText = continueButton.GetComponentInChildren<TMP_Text>();
+                continueButton.onClick.RemoveAllListeners();
+                continueButton.onClick.AddListener(OnConfirmLoginClicked);
+            }
+
+            // Прозрачная кнопка поверх иконки глаза справа от поля пароля
+            if (passwordEyeButton == null)
+            {
+                Transform? existingEye = parent.Find("PasswordEyeButton");
+                if (existingEye != null) passwordEyeButton = existingEye.GetComponent<Button>();
                 else
                 {
-                    var btnGo = new GameObject("AuthModeToggleButton", typeof(RectTransform), typeof(Image), typeof(Button));
-                    btnGo.transform.SetParent(parent, false);
-                    var rt = btnGo.GetComponent<RectTransform>();
-                    rt.anchorMin = loginRt.anchorMin;
-                    rt.anchorMax = loginRt.anchorMax;
-                    rt.pivot = new Vector2(0.5f, 0.5f);
-                    rt.sizeDelta = new Vector2(Mathf.Max(220f, loginRt.sizeDelta.x), 34f);
-                    float passY = passwordInput != null ? passwordInput.GetComponent<RectTransform>().anchoredPosition.y : loginRt.anchoredPosition.y - 77f;
-                    rt.anchoredPosition = new Vector2(loginRt.anchoredPosition.x, passY - 48f);
-
-                    var img = btnGo.GetComponent<Image>();
-                    img.color = new Color(1f, 0.90f, 0.94f, 0.96f);
-                    authModeToggleButton = btnGo.GetComponent<Button>();
-                    authModeToggleButton.targetGraphic = img;
-
-                    var txtGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
-                    txtGo.transform.SetParent(btnGo.transform, false);
-                    var txtRt = txtGo.GetComponent<RectTransform>();
-                    txtRt.anchorMin = Vector2.zero; txtRt.anchorMax = Vector2.one;
-                    txtRt.offsetMin = Vector2.zero; txtRt.offsetMax = Vector2.zero;
-                    authModeToggleText = txtGo.GetComponent<TextMeshProUGUI>();
-                    authModeToggleText.alignment = TextAlignmentOptions.Center;
-                    authModeToggleText.fontSize = 18f;
-                    authModeToggleText.color = new Color(0.75f, 0.16f, 0.40f, 1f);
-                    if (savesTableFont != null) authModeToggleText.font = savesTableFont;
+                    var eyeGo = new GameObject("PasswordEyeButton", typeof(RectTransform), typeof(Image), typeof(Button));
+                    eyeGo.transform.SetParent(parent, false);
+                    var rt = eyeGo.GetComponent<RectTransform>();
+                    rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+                    rt.anchoredPosition = new Vector2(803f, -30f);
+                    rt.sizeDelta = new Vector2(44f, 44f);
+                    var img = eyeGo.GetComponent<Image>();
+                    img.color = Color.clear;
+                    passwordEyeButton = eyeGo.GetComponent<Button>();
+                    passwordEyeButton.targetGraphic = img;
                 }
             }
-
-            if (authModeToggleButton != null)
+            if (passwordEyeButton != null)
             {
-                authModeToggleButton.onClick.RemoveAllListeners();
-                authModeToggleButton.onClick.AddListener(ToggleAuthMode);
+                passwordEyeButton.onClick.RemoveAllListeners();
+                passwordEyeButton.onClick.AddListener(TogglePasswordVisibility);
+            }
+
+            // Отодвигаем текст ошибок под красную карточку, чтобы не перекрывал чекбоксы и кнопку
+            if (loginErrorText != null)
+            {
+                RectTransform errRt = loginErrorText.rectTransform;
+                errRt.anchorMin = errRt.anchorMax = errRt.pivot = new Vector2(0.5f, 0.5f);
+                errRt.anchoredPosition = new Vector2(575.5f, -295f);
+                errRt.sizeDelta = new Vector2(540f, 48f);
+                loginErrorText.alignment = TextAlignmentOptions.Center;
+                loginErrorText.fontSize = 20f;
             }
         }
 
-        public void ToggleAuthMode()
+        private static void StyleFlatField(TMP_InputField field, Vector2 pos, Vector2 size, string placeholderText)
         {
-            _isRegisterMode = !_isRegisterMode;
+            var rt = field.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = pos;
+                rt.sizeDelta = size;
+            }
+            Image? bg = field.GetComponent<Image>();
+            if (bg != null) { bg.sprite = null; bg.color = Color.clear; }
+            if (field.textComponent != null)
+            {
+                field.textComponent.color = new Color(0.14f, 0.12f, 0.16f, 1f);
+                field.textComponent.fontSize = 21f;
+            }
+            if (field.placeholder is TMP_Text ph)
+            {
+                ph.text = placeholderText;
+                ph.color = new Color(0.52f, 0.46f, 0.48f, 0.85f);
+                ph.fontSize = 20f;
+            }
+        }
+
+        private (Button Btn, Image Bg, TMP_Text Label) EnsureCardButton(
+            Transform parent, string name, string label, Vector2 pos, Vector2 size, float fontSize, UnityEngine.Events.UnityAction onClick)
+        {
+            Transform? existing = parent.Find(name);
+            GameObject go;
+            Image bg;
+            Button btn;
+            TMP_Text txt;
+            if (existing != null)
+            {
+                go = existing.gameObject;
+                bg = go.GetComponent<Image>() ?? go.AddComponent<Image>();
+                btn = go.GetComponent<Button>() ?? go.AddComponent<Button>();
+                txt = go.GetComponentInChildren<TMP_Text>() ?? CreateButtonLabel(go.transform, label, fontSize);
+            }
+            else
+            {
+                go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+                go.transform.SetParent(parent, false);
+                bg = go.GetComponent<Image>();
+                bg.color = Color.white;
+                btn = go.GetComponent<Button>();
+                btn.targetGraphic = bg;
+                txt = CreateButtonLabel(go.transform, label, fontSize);
+            }
+
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            txt.text = label;
+            txt.fontSize = fontSize;
+            btn.onClick.RemoveAllListeners();
+            btn.onClick.AddListener(onClick);
+            return (btn, bg, txt);
+        }
+
+        private TMP_Text CreateButtonLabel(Transform parent, string text, float fontSize)
+        {
+            var txtGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            txtGo.transform.SetParent(parent, false);
+            var txtRt = txtGo.GetComponent<RectTransform>();
+            txtRt.anchorMin = Vector2.zero; txtRt.anchorMax = Vector2.one;
+            txtRt.offsetMin = Vector2.zero; txtRt.offsetMax = Vector2.zero;
+            var tmp = txtGo.GetComponent<TextMeshProUGUI>();
+            tmp.text = text;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.fontSize = fontSize;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.color = new Color(0.14f, 0.12f, 0.16f, 1f);
+            tmp.raycastTarget = false;
+            if (savesTableFont != null) tmp.font = savesTableFont;
+            return tmp;
+        }
+
+        public void SetAuthMode(bool registerMode)
+        {
+            _isRegisterMode = registerMode;
             if (loginErrorText != null) loginErrorText.text = string.Empty;
             UpdateAuthModeLabels();
+            if (loginInput != null) loginInput.ActivateInputField();
+        }
+
+        private void TogglePasswordVisibility()
+        {
+            _showPasswordPlain = !_showPasswordPlain;
+            ApplyPasswordVisibility();
+            if (passwordInput != null) passwordInput.ActivateInputField();
+        }
+
+        private void ApplyPasswordVisibility()
+        {
+            if (passwordInput == null) return;
+            passwordInput.contentType = _showPasswordPlain ? TMP_InputField.ContentType.Standard : TMP_InputField.ContentType.Password;
+            passwordInput.ForceLabelUpdate();
         }
 
         private void UpdateAuthModeLabels()
         {
-            if (authModeToggleText != null)
-                authModeToggleText.text = _isRegisterMode ? "Режим: Регистрация (перекл. на Вход)" : "Режим: Вход (перекл. на Регистрацию)";
-            if (continueButton != null)
-            {
-                TMP_Text? btnText = continueButton.GetComponentInChildren<TMP_Text>();
-                if (btnText != null) btnText.text = _isRegisterMode ? "Создать" : "Войти";
-            }
+            Color activeBg = Color.white;
+            Color inactiveBg = new Color(1f, 0.855f, 0.835f, 0.96f);
+            Color activeTxt = new Color(0.12f, 0.10f, 0.14f, 1f);
+            Color inactiveTxt = new Color(0.29f, 0.21f, 0.23f, 1f);
+
+            if (_loginTabBg != null) _loginTabBg.color = _isRegisterMode ? inactiveBg : activeBg;
+            if (_registerTabBg != null) _registerTabBg.color = _isRegisterMode ? activeBg : inactiveBg;
+            if (_loginTabText != null) { _loginTabText.color = _isRegisterMode ? inactiveTxt : activeTxt; _loginTabText.fontStyle = _isRegisterMode ? FontStyles.Normal : FontStyles.Bold; }
+            if (_registerTabText != null) { _registerTabText.color = _isRegisterMode ? activeTxt : inactiveTxt; _registerTabText.fontStyle = _isRegisterMode ? FontStyles.Bold : FontStyles.Normal; }
+            if (_submitButtonText != null) _submitButtonText.text = _isRegisterMode ? "Зарегистрироваться" : "Войти";
         }
 
         /// <summary>Гарантирует чистое состояние UI в кадре 0 без мелькания лишних панелей и кнопок.</summary>
@@ -516,6 +620,7 @@ namespace Chubiki.UnityBridge
             if (passwordDisplayText != null) passwordDisplayText.gameObject.SetActive(false);
             if (loginInput != null)
             {
+                loginInput.gameObject.SetActive(true);
                 loginInput.interactable = true;
                 loginInput.ActivateInputField();
             }
@@ -523,12 +628,9 @@ namespace Chubiki.UnityBridge
             {
                 passwordInput.gameObject.SetActive(true);
                 passwordInput.interactable = true;
+                ApplyPasswordVisibility();
             }
-            if (authModeToggleButton != null)
-            {
-                authModeToggleButton.gameObject.SetActive(true);
-                authModeToggleButton.interactable = true;
-            }
+            SetAuthCardButtonsVisible(true);
             UpdateAuthModeLabels();
             if (continueButton != null) continueButton.interactable = true;
         }
@@ -540,29 +642,41 @@ namespace Chubiki.UnityBridge
             if (nano != null) nano.anchoredPosition = _nanoStart;
             if (dap != null) dap.anchoredPosition = _dapStart;
 
+            bool cardVisible = loginCard != null;
+            _showPasswordPlain = false;
             if (loginCard != null) loginCard.SetActive(false);
             if (loginInput != null)
             {
                 loginInput.text = string.Empty;
-                loginInput.interactable = loginCard != null;
+                loginInput.interactable = cardVisible;
+                loginInput.gameObject.SetActive(cardVisible);
             }
             if (passwordInput != null)
             {
                 passwordInput.text = string.Empty;
-                passwordInput.interactable = loginCard != null;
-                passwordInput.gameObject.SetActive(loginCard != null);
+                passwordInput.interactable = cardVisible;
+                passwordInput.gameObject.SetActive(cardVisible);
+                ApplyPasswordVisibility();
             }
             if (passwordDisplayText != null)
             {
                 passwordDisplayText.text = string.Empty;
                 passwordDisplayText.gameObject.SetActive(false);
             }
-            if (authModeToggleButton != null) authModeToggleButton.gameObject.SetActive(loginCard != null);
+            SetAuthCardButtonsVisible(cardVisible);
             if (loginErrorText != null) loginErrorText.text = string.Empty;
             if (heroLineText != null) heroLineText.text = string.Empty;
             if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
             if (continueButton != null) continueButton.interactable = false;
             if (skipIntroButton != null) skipIntroButton.gameObject.SetActive(true);
+        }
+
+        private void SetAuthCardButtonsVisible(bool visible)
+        {
+            if (loginTabButton != null) { loginTabButton.gameObject.SetActive(visible); loginTabButton.interactable = visible; }
+            if (registerTabButton != null) { registerTabButton.gameObject.SetActive(visible); registerTabButton.interactable = visible; }
+            if (passwordEyeButton != null) { passwordEyeButton.gameObject.SetActive(visible); passwordEyeButton.interactable = visible; }
+            if (continueButton != null) continueButton.gameObject.SetActive(visible);
         }
 
         private void PrepareDialogueBoxForIntro()
@@ -646,14 +760,22 @@ namespace Chubiki.UnityBridge
             if (savesContent != null)
             {
                 if (savesListText != null) savesListText.gameObject.SetActive(false);
-                // Очищаем старые строки перед повторным открытием, чтобы не было дублей
-                for (int i = savesContent.childCount - 1; i >= 0; i--) Destroy(savesContent.GetChild(i).gameObject);
+                var vlg = savesContent.GetComponent<VerticalLayoutGroup>();
+                if (vlg != null) vlg.childControlHeight = true;
+                // Отцепляем старые строки до Destroy, чтобы ContentSizeFitter не считал их высоту в этом кадре
+                for (int i = savesContent.childCount - 1; i >= 0; i--)
+                {
+                    Transform child = savesContent.GetChild(i);
+                    child.SetParent(null, false);
+                    Destroy(child.gameObject);
+                }
 
                 TMP_FontAsset? font = savesTableFont != null ? savesTableFont : (savesListText != null ? savesListText.font : null);
                 if (records.Count == 0) CreateEmptyRecordsRow(font);
                 else for (int i = 0; i < records.Count; i++) CreateRecordRow(i, records[i], font);
 
                 Canvas.ForceUpdateCanvases();
+                LayoutRebuilder.ForceRebuildLayoutImmediate(savesContent);
                 if (savesScrollRect != null) savesScrollRect.verticalNormalizedPosition = 1f;
                 return;
             }
@@ -707,6 +829,8 @@ namespace Chubiki.UnityBridge
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(LayoutElement));
             go.transform.SetParent(savesContent, worldPositionStays: false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(0f, height);
             var le = go.GetComponent<LayoutElement>();
             le.minHeight = height;
             le.preferredHeight = height;

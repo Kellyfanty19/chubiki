@@ -22,3 +22,4 @@ namespace Chubiki.Models
             new(false, null, string.IsNullOrWhiteSpace(errorMessage) ? "Ошибка авторизации." : errorMessage.Trim());
     }
 }
+

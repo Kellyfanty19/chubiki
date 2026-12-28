@@ -156,7 +156,7 @@ namespace Chubiki.Systems
             return WithDb(db =>
             {
                 var found = FindPlayerRow(db, nick, now);
-                if (found is null) return AuthResult.Fail("Неверный логин или пароль.");
+                if (found is null) return AuthResult.Fail("Неверный логин или пароль. Нет аккаунта? Нажмите «Регистрация».");
 
                 var (account, storedHash) = found.Value;
                 if (string.IsNullOrEmpty(storedHash))
