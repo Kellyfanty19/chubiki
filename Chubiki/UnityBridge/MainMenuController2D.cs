@@ -76,6 +76,8 @@ namespace Chubiki.UnityBridge
 
         private Image? _loginTabBg, _registerTabBg;
         private TMP_Text? _loginTabText, _registerTabText, _submitButtonText;
+        private Slider? _masterVolSlider, _voiceVolSlider, _sfxVolSlider, _musicVolSlider;
+        private TMP_Text? _masterVolLabel, _voiceVolLabel, _sfxVolLabel, _musicVolLabel, _muteBtnText;
         private Vector2 _plobStart, _blimStart, _nanoStart, _dapStart;
         private bool _positionsCached, _isSubmittingLogin, _isIntroPlaying, _isRegisterMode, _showPasswordPlain;
         private Coroutine? _activeIntroRoutine;
@@ -135,6 +137,7 @@ namespace Chubiki.UnityBridge
             CacheChubikStartPositions();
             ApplyFixedMainMenuButtonLayout(mainMenuPanel != null ? mainMenuPanel.transform : null);
             EnsureAuthUiControls();
+            EnsurePauseAudioSettingsUi();
             PrepareInitialPanelState();
             if (loginInput != null)
             {
@@ -398,6 +401,175 @@ namespace Chubiki.UnityBridge
         {
             _returnPanelAfterSaves = pauseMenuPanel;
             SetActivePanel(pauseMenuPanel);
+            SyncPauseAudioSliders();
+        }
+
+        /// <summary>Добавляет панель настроек звука (общий, голос «блюм», SFX, музыка, Mute) в правую часть меню паузы Esc.</summary>
+        private void EnsurePauseAudioSettingsUi()
+        {
+            if (pauseMenuPanel == null) return;
+            Transform root = pauseMenuPanel.transform;
+            if (root.Find("AudioSettingsBox") != null) return;
+
+            // Аккуратно смещаем существующие кнопки паузы в левую колонку, сохраняя все их ссылки
+            string[] leftBtns = { "Btn_Resume", "Btn_Saves", "Btn_MainMenu", "Btn_Quit" };
+            float[] leftYs = { 90f, 20f, -50f, -120f };
+            for (int i = 0; i < leftBtns.Length; i++)
+            {
+                RectTransform? rt = root.Find(leftBtns[i])?.GetComponent<RectTransform>();
+                if (rt != null) rt.anchoredPosition = new Vector2(-215f, leftYs[i]);
+            }
+            RectTransform? titleRt = root.Find("TitleText")?.GetComponent<RectTransform>();
+            if (titleRt != null) titleRt.anchoredPosition = new Vector2(0f, 212f);
+
+            var boxGo = new GameObject("AudioSettingsBox", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            boxGo.transform.SetParent(root, false);
+            var boxRt = boxGo.GetComponent<RectTransform>();
+            boxRt.anchorMin = boxRt.anchorMax = boxRt.pivot = new Vector2(0.5f, 0.5f);
+            boxRt.anchoredPosition = new Vector2(175f, -18f);
+            boxRt.sizeDelta = new Vector2(430f, 345f);
+            var boxImg = boxGo.GetComponent<Image>();
+            boxImg.color = new Color(1f, 0.945f, 0.96f, 0.96f);
+
+            var header = CreateUiText(boxGo.transform, "Header", "НАСТРОЙКИ ЗВУКА", new Vector2(0f, 134f), new Vector2(390f, 36f), 22f, new Color(0.84f, 0.22f, 0.44f, 1f), FontStyles.Bold, TextAlignmentOptions.Center);
+            header.raycastTarget = false;
+
+            (_masterVolSlider, _masterVolLabel) = CreateAudioSliderRow(boxGo.transform, "MasterRow", "Общий звук", 78f, false, v => { ChubikiAudioManager2D.Instance?.SetMasterVolume(v); UpdatePercentLabel(_masterVolLabel, v); });
+            (_voiceVolSlider, _voiceVolLabel) = CreateAudioSliderRow(boxGo.transform, "VoiceRow", "Голос («блюм»)", 16f, true, v => { ChubikiAudioManager2D.Instance?.SetVoiceVolume(v); UpdatePercentLabel(_voiceVolLabel, v); });
+            (_sfxVolSlider, _sfxVolLabel) = CreateAudioSliderRow(boxGo.transform, "SfxRow", "Эффекты (SFX)", -46f, false, v => { ChubikiAudioManager2D.Instance?.SetSfxVolume(v); UpdatePercentLabel(_sfxVolLabel, v); });
+            (_musicVolSlider, _musicVolLabel) = CreateAudioSliderRow(boxGo.transform, "MusicRow", "Музыка", -108f, false, v => { ChubikiAudioManager2D.Instance?.SetMusicVolumeNormalized(v); UpdatePercentLabel(_musicVolLabel, v); });
+
+            var (muteBtn, muteBg, muteTxt) = EnsureCardButton(boxGo.transform, "Btn_MuteToggle", "Звук: ВКЛ [M]", new Vector2(0f, -148f), new Vector2(240f, 38f), 18f, () =>
+            {
+                if (ChubikiAudioManager2D.Instance == null) return;
+                ChubikiAudioManager2D.Instance.ToggleMute();
+                SyncPauseAudioSliders();
+            });
+            muteBg.color = new Color(0.95f, 0.42f, 0.59f, 1f);
+            muteTxt.color = Color.white;
+            _muteBtnText = muteTxt;
+            _ = muteBtn;
+
+            SyncPauseAudioSliders();
+        }
+
+        private (Slider Slider, TMP_Text Percent) CreateAudioSliderRow(
+            Transform parent, string name, string title, float y, bool withPreviewButton, UnityEngine.Events.UnityAction<float> onChanged)
+        {
+            var rowGo = new GameObject(name, typeof(RectTransform));
+            rowGo.transform.SetParent(parent, false);
+            var rowRt = rowGo.GetComponent<RectTransform>();
+            rowRt.anchorMin = rowRt.anchorMax = rowRt.pivot = new Vector2(0.5f, 0.5f);
+            rowRt.anchoredPosition = new Vector2(0f, y);
+            rowRt.sizeDelta = new Vector2(390f, 52f);
+
+            CreateUiText(rowGo.transform, "Title", title, new Vector2(-50f, 15f), new Vector2(290f, 22f), 17f, new Color(0.24f, 0.16f, 0.21f, 1f), FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+            TMP_Text pct = CreateUiText(rowGo.transform, "Percent", "100%", new Vector2(150f, 15f), new Vector2(82f, 22f), 16f, new Color(0.45f, 0.30f, 0.38f, 1f), FontStyles.Normal, TextAlignmentOptions.MidlineRight);
+
+            float sliderWidth = withPreviewButton ? 316f : 366f;
+            float sliderX = withPreviewButton ? -25f : 0f;
+
+            var sGo = new GameObject("Slider", typeof(RectTransform), typeof(Slider));
+            sGo.transform.SetParent(rowGo.transform, false);
+            var sRt = sGo.GetComponent<RectTransform>();
+            sRt.anchorMin = sRt.anchorMax = sRt.pivot = new Vector2(0.5f, 0.5f);
+            sRt.anchoredPosition = new Vector2(sliderX, -11f);
+            sRt.sizeDelta = new Vector2(sliderWidth, 22f);
+
+            var bgGo = new GameObject("Background", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            bgGo.transform.SetParent(sGo.transform, false);
+            var bgRt = bgGo.GetComponent<RectTransform>();
+            bgRt.anchorMin = new Vector2(0f, 0.25f); bgRt.anchorMax = new Vector2(1f, 0.75f);
+            bgRt.offsetMin = Vector2.zero; bgRt.offsetMax = Vector2.zero;
+            bgGo.GetComponent<Image>().color = new Color(0.90f, 0.78f, 0.83f, 1f);
+
+            var fillArea = new GameObject("FillArea", typeof(RectTransform));
+            fillArea.transform.SetParent(sGo.transform, false);
+            var faRt = fillArea.GetComponent<RectTransform>();
+            faRt.anchorMin = new Vector2(0f, 0.25f); faRt.anchorMax = new Vector2(1f, 0.75f);
+            faRt.offsetMin = Vector2.zero; faRt.offsetMax = new Vector2(-8f, 0f);
+
+            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            fillGo.transform.SetParent(fillArea.transform, false);
+            var fRt = fillGo.GetComponent<RectTransform>();
+            fRt.anchorMin = Vector2.zero; fRt.anchorMax = Vector2.one;
+            fRt.offsetMin = Vector2.zero; fRt.offsetMax = Vector2.zero;
+            fillGo.GetComponent<Image>().color = new Color(0.92f, 0.34f, 0.53f, 1f);
+
+            var handleArea = new GameObject("HandleArea", typeof(RectTransform));
+            handleArea.transform.SetParent(sGo.transform, false);
+            var haRt = handleArea.GetComponent<RectTransform>();
+            haRt.anchorMin = Vector2.zero; haRt.anchorMax = Vector2.one;
+            haRt.offsetMin = new Vector2(8f, 0f); haRt.offsetMax = new Vector2(-8f, 0f);
+
+            var handleGo = new GameObject("Handle", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            handleGo.transform.SetParent(handleArea.transform, false);
+            var hRt = handleGo.GetComponent<RectTransform>();
+            hRt.sizeDelta = new Vector2(18f, 22f);
+            var hImg = handleGo.GetComponent<Image>();
+            hImg.color = Color.white;
+
+            var slider = sGo.GetComponent<Slider>();
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.fillRect = fRt;
+            slider.handleRect = hRt;
+            slider.targetGraphic = hImg;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.onValueChanged.AddListener(onChanged);
+
+            if (withPreviewButton)
+            {
+                var (_, prevBg, prevTxt) = EnsureCardButton(rowGo.transform, "PreviewBtn", "▶", new Vector2(165f, -11f), new Vector2(36f, 28f), 16f, () => ChubikiAudioManager2D.Instance?.PlayVoicePreview());
+                prevBg.color = new Color(0.95f, 0.42f, 0.59f, 1f);
+                prevTxt.color = Color.white;
+            }
+
+            return (slider, pct);
+        }
+
+        private TMP_Text CreateUiText(Transform parent, string name, string text, Vector2 pos, Vector2 size, float fontSize, Color color, FontStyles style, TextAlignmentOptions align)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            var tmp = go.GetComponent<TextMeshProUGUI>();
+            tmp.text = text;
+            tmp.fontSize = fontSize;
+            tmp.color = color;
+            tmp.fontStyle = style;
+            tmp.alignment = align;
+            tmp.raycastTarget = false;
+            if (savesTableFont != null) tmp.font = savesTableFont;
+            return tmp;
+        }
+
+        private void SyncPauseAudioSliders()
+        {
+            var audio = ChubikiAudioManager2D.Instance;
+            float master = audio != null ? audio.MasterVolume : 1f;
+            float voice = audio != null ? audio.VoiceVolume : 0.95f;
+            float sfx = audio != null ? audio.SfxVolume : 0.55f;
+            float music = audio != null ? audio.MusicVolumeNormalized : 0.45f;
+            bool muted = audio != null && audio.IsMuted;
+
+            if (_masterVolSlider != null) _masterVolSlider.SetValueWithoutNotify(master);
+            if (_voiceVolSlider != null) _voiceVolSlider.SetValueWithoutNotify(voice);
+            if (_sfxVolSlider != null) _sfxVolSlider.SetValueWithoutNotify(sfx);
+            if (_musicVolSlider != null) _musicVolSlider.SetValueWithoutNotify(music);
+            UpdatePercentLabel(_masterVolLabel, master);
+            UpdatePercentLabel(_voiceVolLabel, voice);
+            UpdatePercentLabel(_sfxVolLabel, sfx);
+            UpdatePercentLabel(_musicVolLabel, music);
+            if (_muteBtnText != null) _muteBtnText.text = muted ? "Звук: ВЫКЛ [M]" : "Звук: ВКЛ [M]";
+        }
+
+        private static void UpdatePercentLabel(TMP_Text? label, float v)
+        {
+            if (label != null) label.text = $"{Mathf.RoundToInt(Mathf.Clamp01(v) * 100f)}%";
         }
 
         public void HidePauseMenu() => SetActivePanel(null);

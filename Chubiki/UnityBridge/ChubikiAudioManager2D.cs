@@ -16,9 +16,10 @@ namespace Chubiki.UnityBridge
         public static ChubikiAudioManager2D? Instance { get; private set; }
 
         [Header("Headless Gain Layer (0..1)")]
-        [SerializeField, Range(0f, 1f)] private float musicVolume = 0.06f;
-        [SerializeField, Range(0f, 1f)] private float sfxVolume = 0.45f;
-        [SerializeField, Range(0f, 1f)] private float voiceVolume = 0.85f;
+        [SerializeField, Range(0f, 1f)] private float masterVolume = 1.0f;
+        [SerializeField, Range(0f, 1f)] private float musicVolume = 0.08f;
+        [SerializeField, Range(0f, 1f)] private float sfxVolume = 0.55f;
+        [SerializeField, Range(0f, 1f)] private float voiceVolume = 0.95f;
         [SerializeField] private bool startMuted;
 
         [Header("Chubik Dialogue Voices (auto-loaded from Resources/Audio/Voices)")]
@@ -26,7 +27,18 @@ namespace Chubiki.UnityBridge
         [SerializeField] private AudioClip? sadVoice;
         [SerializeField] private AudioClip? angryVoice;
 
+        private const string PrefMaster = "Chubiki_Vol_Master";
+        private const string PrefVoice = "Chubiki_Vol_Voice";
+        private const string PrefSfx = "Chubiki_Vol_Sfx";
+        private const string PrefMusic = "Chubiki_Vol_Music";
+        private const string PrefMuted = "Chubiki_Vol_Muted";
+        private const float MaxMusicGain = 0.18f;
+
         public bool IsMuted { get; private set; }
+        public float MasterVolume => masterVolume;
+        public float VoiceVolume => voiceVolume;
+        public float SfxVolume => sfxVolume;
+        public float MusicVolumeNormalized => Mathf.Clamp01(musicVolume / MaxMusicGain);
         public bool IsChubikVoicePlaying => _voiceSource != null && _voiceSource.isPlaying;
 
         private AudioSource? _sfxSource, _ambientSource, _voiceSource;
@@ -41,7 +53,7 @@ namespace Chubiki.UnityBridge
         {
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
-            IsMuted = startMuted;
+            LoadVolumePrefs();
 
             _sfxSource = Create2DSource(loop: false);
             _ambientSource = Create2DSource(loop: true);
@@ -60,7 +72,7 @@ namespace Chubiki.UnityBridge
             _clipAmbient = AmbientPad("Chubiki_Ambient", 6.0f);
 
             _ambientSource.clip = _clipAmbient;
-            _ambientSource.volume = IsMuted ? 0f : musicVolume;
+            ApplyVolumes();
             _ambientSource.Play();
         }
 
@@ -70,12 +82,69 @@ namespace Chubiki.UnityBridge
         public void SetMuted(bool muted)
         {
             IsMuted = muted;
-            if (_ambientSource != null) _ambientSource.volume = muted ? 0f : musicVolume;
-            if (_voiceSource != null)
-            {
-                _voiceSource.volume = muted ? 0f : voiceVolume;
-                if (muted) _voiceSource.Stop();
-            }
+            PlayerPrefs.SetInt(PrefMuted, muted ? 1 : 0);
+            PlayerPrefs.Save();
+            ApplyVolumes();
+            if (muted) StopChubikVoice();
+        }
+
+        public void SetMasterVolume(float value)
+        {
+            masterVolume = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(PrefMaster, masterVolume);
+            PlayerPrefs.Save();
+            ApplyVolumes();
+        }
+
+        public void SetVoiceVolume(float value)
+        {
+            voiceVolume = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(PrefVoice, voiceVolume);
+            PlayerPrefs.Save();
+            ApplyVolumes();
+        }
+
+        public void SetSfxVolume(float value)
+        {
+            sfxVolume = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(PrefSfx, sfxVolume);
+            PlayerPrefs.Save();
+        }
+
+        public void SetMusicVolumeNormalized(float value)
+        {
+            float n = Mathf.Clamp01(value);
+            musicVolume = n * MaxMusicGain;
+            PlayerPrefs.SetFloat(PrefMusic, n);
+            PlayerPrefs.Save();
+            ApplyVolumes();
+        }
+
+        /// <summary>Короткий тест громкости голоса «блюм» для кнопки ▶ в настройках звука.</summary>
+        public void PlayVoicePreview()
+        {
+            if (IsMuted || _sfxSource == null) return;
+            LoadChubikVoicesIfNeeded();
+            AudioClip? clip = PickNormalVoice();
+            if (clip == null) return;
+            _sfxSource.pitch = 1f;
+            _sfxSource.PlayOneShot(clip, Mathf.Clamp01(masterVolume * voiceVolume));
+        }
+
+        private void LoadVolumePrefs()
+        {
+            IsMuted = PlayerPrefs.GetInt(PrefMuted, startMuted ? 1 : 0) != 0;
+            masterVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(PrefMaster, masterVolume));
+            voiceVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(PrefVoice, voiceVolume));
+            sfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(PrefSfx, sfxVolume));
+            float musicNorm = Mathf.Clamp01(PlayerPrefs.GetFloat(PrefMusic, musicVolume / MaxMusicGain));
+            musicVolume = musicNorm * MaxMusicGain;
+        }
+
+        private void ApplyVolumes()
+        {
+            if (_ambientSource != null) _ambientSource.volume = IsMuted ? 0f : Mathf.Clamp01(masterVolume * musicVolume);
+            if (_voiceSource != null) _voiceSource.volume = IsMuted ? 0f : Mathf.Clamp01(masterVolume * voiceVolume);
         }
 
         public static bool IsChubikSpeaker(string? speaker) => (speaker ?? string.Empty).Trim().ToLowerInvariant() switch
@@ -100,7 +169,7 @@ namespace Chubiki.UnityBridge
             _voiceSource.Stop();
             _voiceSource.clip = clip;
             _voiceSource.pitch = 1f;
-            _voiceSource.volume = voiceVolume;
+            _voiceSource.volume = Mathf.Clamp01(masterVolume * voiceVolume);
             _voiceSource.Play();
             return true;
         }
@@ -176,7 +245,7 @@ namespace Chubiki.UnityBridge
         {
             if (IsMuted || _sfxSource == null || clip == null) return;
             _sfxSource.pitch = pitch;
-            _sfxSource.PlayOneShot(clip, Mathf.Clamp01(sfxVolume * gain));
+            _sfxSource.PlayOneShot(clip, Mathf.Clamp01(masterVolume * sfxVolume * gain));
         }
 
         private static AudioClip ToneSweep(string name, float duration, float startHz, float endHz, float amp)
