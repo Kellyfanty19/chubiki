@@ -219,7 +219,7 @@ namespace Chubiki.Systems
             OnMoodChanged?.Invoke(DisplayedMood, GetDisplayedMoodLabel());
         }
 
-        public void StopSession() { _sessionTimer.Stop(); Player.ElapsedSeconds = ElapsedSeconds; IsSessionActive = false; }
+        public void StopSession() { _sessionTimer.Stop(); Player.SetElapsedSeconds(ElapsedSeconds); IsSessionActive = false; }
         public void PauseTimer() { if (IsSessionActive && _sessionTimer.IsRunning) _sessionTimer.Stop(); }
         public void ResumeTimer() { if (IsSessionActive && !_sessionTimer.IsRunning) _sessionTimer.Start(); }
         public CharacterRole? GetChubikByName(string name) => FindFirst(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -355,7 +355,7 @@ namespace Chubiki.Systems
             if (Chubiks.Count == 0) return;
             int sum = 0;
             for (int i = 0; i < Chubiks.Count; i++) sum += Chubiks[i].Mood;
-            Player.Mood = (int)Math.Round(sum / (double)Chubiks.Count);
+            Player.SetMood((int)Math.Round(sum / (double)Chubiks.Count));
         }
 
         private static string ToRussianName(string id) => id.ToLowerInvariant() switch

@@ -22,3 +22,4 @@ namespace Chubiki.Models
         public string BodyText { get; set; } = string.Empty;
     }
 }
+

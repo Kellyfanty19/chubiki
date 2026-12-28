@@ -20,9 +20,7 @@ namespace Chubiki.Systems
                 ? (int)Math.Round(rawDelta * difficulty.NegativeMoodMultiplier)
                 : rawDelta;
 
-            int previous = player.Mood;
-            player.Mood = ClampMood(player.Mood + adjustedDelta);
-            return player.Mood - previous;
+            return player.ChangeMood(adjustedDelta);
         }
 
         public int ApplyDeltaToCharacter(CharacterRole character, int rawDelta, DifficultySettings difficulty)

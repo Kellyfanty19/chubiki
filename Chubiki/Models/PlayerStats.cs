@@ -21,3 +21,4 @@ namespace Chubiki.Models
         public DateTime? LastPlayedAt { get; set; }
     }
 }
+

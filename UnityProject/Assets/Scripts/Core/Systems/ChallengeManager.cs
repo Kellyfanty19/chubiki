@@ -78,9 +78,7 @@ namespace Chubiki.Systems
             DifficultySettings difficulty,
             IChallengePrompt prompt)
         {
-            int patience = blim is SeriousCharacter serious
-                ? Math.Min(serious.PatienceThreshold, difficulty.PatienceLimit)
-                : difficulty.PatienceLimit;
+            int patience = blim.GetChallengePatience(difficulty);
 
             prompt.ShowChallengeBanner(
                 "Испытание Блима: Сквозь «хмурю»",

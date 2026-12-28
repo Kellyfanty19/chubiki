@@ -141,6 +141,7 @@ namespace Chubiki.UnityBridge
             ApplyFixedMainMenuButtonLayout(mainMenuPanel != null ? mainMenuPanel.transform : null);
             EnsureAuthUiControls();
             EnsurePauseAudioSettingsUi();
+            EnsureMainMenuCreditsLabel();
             PrepareInitialPanelState();
             if (loginInput != null)
             {
@@ -396,8 +397,35 @@ namespace Chubiki.UnityBridge
         {
             ResetMenuFlowState();
             ApplyFixedMainMenuButtonLayout(mainMenuPanel != null ? mainMenuPanel.transform : null);
+            EnsureMainMenuCreditsLabel();
             _returnPanelAfterSaves = mainMenuPanel;
             SetActivePanel(mainMenuPanel);
+        }
+
+        /// <summary>Добавляет аккуратную подпись названия, версии v1.0 и автора внизу главного меню.</summary>
+        private void EnsureMainMenuCreditsLabel()
+        {
+            if (mainMenuPanel == null) return;
+            Transform root = mainMenuPanel.transform;
+            if (root.Find("MainMenuCreditsText") != null) return;
+
+            var pillGo = new GameObject("MainMenuCreditsText", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            pillGo.transform.SetParent(root, false);
+            var rt = pillGo.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.03f, 0f);
+            rt.anchorMax = new Vector2(0.03f, 0f);
+            rt.pivot = new Vector2(0f, 0f);
+            rt.anchoredPosition = new Vector2(0f, 22f);
+            rt.sizeDelta = new Vector2(590f, 36f);
+            var img = pillGo.GetComponent<Image>();
+            img.color = new Color(1f, 0.96f, 0.975f, 0.82f);
+            img.raycastTarget = false;
+
+            CreateUiText(
+                pillGo.transform, "Label",
+                "Чубики (Chubiki) · v1.0 · Автор: Булишева Элиф (ПО25-К)",
+                Vector2.zero, new Vector2(570f, 32f), 17f,
+                new Color(0.42f, 0.20f, 0.30f, 1f), FontStyles.Bold, TextAlignmentOptions.Center);
         }
 
         public void ShowPauseMenu()

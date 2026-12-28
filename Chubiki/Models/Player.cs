@@ -17,7 +17,7 @@ namespace Chubiki.Models
         public string Name
         {
             get => _name;
-            set => _name = string.IsNullOrWhiteSpace(value)
+            private set => _name = string.IsNullOrWhiteSpace(value)
                 ? throw new ArgumentException("Имя игрока не может быть пустым.", nameof(value))
                 : value.Trim();
         }
@@ -25,18 +25,20 @@ namespace Chubiki.Models
         public int Mood
         {
             get => _mood;
-            set => _mood = Math.Clamp(value, 0, 100);
+            private set => _mood = Math.Clamp(value, 0, 100);
         }
 
         public double ElapsedSeconds
         {
             get => _elapsedSeconds;
-            set => _elapsedSeconds = value < 0 ? 0 : value;
+            private set => _elapsedSeconds = value < 0 ? 0 : value;
         }
 
-        public int? UserId { get; set; }
+        public int? UserId { get; private set; }
         public IReadOnlyList<string> FoundChubiks => _foundChubiks;
         public int FoundCount => _foundChubiks.Count;
+
+        public Player(string name) : this(name, 65, null) { }
 
         public Player(string name, int initialMood, int? userId = null)
         {
@@ -44,6 +46,19 @@ namespace Chubiki.Models
             Mood = initialMood;
             UserId = userId;
         }
+
+        /// <summary>Изменяет настроение на delta (с ограничением 0..100) и возвращает фактическое изменение.</summary>
+        public int ChangeMood(int delta)
+        {
+            int previous = _mood;
+            Mood = _mood + delta;
+            return _mood - previous;
+        }
+
+        public void SetMood(int value) => Mood = value;
+        public void SetElapsedSeconds(double seconds) => ElapsedSeconds = seconds;
+        public void AssignUserId(int? userId) => UserId = userId;
+        public bool IsAlive() => _mood > 0;
 
         public bool HasFound(string chubikName) => _foundChubiks.Contains(chubikName);
 
