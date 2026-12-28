@@ -307,6 +307,56 @@ namespace Chubiki.UnityBridge
             if (hud != null) hud.SetChallengeFocusMode(active, hideMinimap);
         }
 
+        /// <summary>Выполняет вход или регистрацию с проверкой пароля SHA-256 и при успехе запускает игру.</summary>
+        public AuthResult AuthenticateAndBeginGame(string login, string password, bool isRegisterMode, bool playIntroDialogue = true)
+        {
+            if (Engine is null) return AuthResult.Fail("Игровое ядро не инициализировано.");
+            AuthResult auth = isRegisterMode
+                ? Engine.RegisterAccount(login, password)
+                : Engine.LoginAccount(login, password);
+            if (!auth.Success || auth.Account is null) return auth;
+
+            BeginGameForAuthenticatedAccount(auth.Account, playIntroDialogue);
+            return auth;
+        }
+
+        private void BeginGameForAuthenticatedAccount(UserAccount account, bool playIntroDialogue)
+        {
+            if (Engine is null) return;
+            ResetWorldForNewSession();
+
+            GameSaveData? resumed = Engine.TryResumeAccount(account);
+            SetHudVisible(true);
+
+            if (resumed is not null)
+            {
+                ApplyLoadedSaveToWorld(resumed);
+                if (hud != null)
+                {
+                    hud.Bind(Engine);
+                    hud.UpdateHint($"С возвращением, {Engine.Player.Name}! Прогресс загружен из SQLite ({Engine.FoundCount}/4).", show: true);
+                }
+                IsDialogueOpen = IsTutorialOpen = false;
+                SetMovementLocked(false);
+                if (Engine.IsVictory) EnterFinaleStage();
+                return;
+            }
+
+            Engine.StartNewSessionForAccount(account, initialDifficulty);
+            SaveProgressToSql();
+            if (hud != null)
+            {
+                hud.Bind(Engine);
+                hud.UpdateHint(Engine.IsReturningPlayer
+                    ? $"С возвращением, {Engine.Player.Name}! Начинаем новую игру — найди всех 4 Чубиков!"
+                    : "Найди всех 4 Чубиков! Подойди к любому и нажми [E].", show: true);
+            }
+
+            Engine.PauseTimer();
+            _pendingIntroDialogueAfterTutorial = playIntroDialogue;
+            ShowTutorialPanel();
+        }
+
         public bool BeginGameWithLogin(string login, bool playIntroDialogue = true)
         {
             if (Engine is null) return false;

@@ -67,12 +67,48 @@ namespace Chubiki.Systems
 
         public List<GameRecord> LoadTopRecords(int limit = 100) => RecordRepository.LoadTopRecords(limit);
         public int GetRegisteredPlayerCount() => PlayerRegistry?.GetRegisteredPlayerCount() ?? 0;
+        public bool TestDatabaseConnection() => SqliteStore?.TestConnection() ?? false;
+
+        public AuthResult RegisterAccount(string nickname, string password) =>
+            PlayerRegistry is not null
+                ? PlayerRegistry.Register(nickname, password)
+                : AuthResult.Fail("База данных недоступна.");
+
+        public AuthResult LoginAccount(string nickname, string password) =>
+            PlayerRegistry is not null
+                ? PlayerRegistry.Login(nickname, password)
+                : AuthResult.Fail("База данных недоступна.");
+
+        /// <summary>Запускает новую игровую сессию для уже авторизованного аккаунта (или гостя с Id = 0).</summary>
+        public void StartNewSessionForAccount(UserAccount account, DifficultyLevel difficultyLevel)
+        {
+            Difficulty = DifficultySettings.FromLevel(difficultyLevel);
+            string nick = string.IsNullOrWhiteSpace(account.Nickname) ? "Игрок" : account.Nickname.Trim();
+            int? userId = account.Id > 0 ? account.Id : null;
+            InitializeNewSession(nick, userId, account.IsExistingAccount);
+        }
+
+        /// <summary>Пытается загрузить незавершённое сохранение для уже проверенного аккаунта.</summary>
+        public GameSaveData? TryResumeAccount(UserAccount account)
+        {
+            if (account.Id <= 0 || SqliteStore is null) return null;
+            GameSaveData? save = SqliteStore.LoadGameState(account.Id);
+            return save is null ? null : ApplyLoadedSave(account.Nickname, account.Id, save);
+        }
+
+        public GameSaveData? PeekSavedGame(int playerId) =>
+            playerId > 0 && SqliteStore is not null ? SqliteStore.LoadGameState(playerId) : null;
 
         /// <summary>Запускает новую игровую сессию (если логин уже был в SQLite, входит в тот же аккаунт).</summary>
         public void StartNewSession(string playerName, DifficultyLevel difficultyLevel)
         {
             Difficulty = DifficultySettings.FromLevel(difficultyLevel);
             var (nick, userId, exists) = ResolveAccount(playerName);
+            InitializeNewSession(nick, userId, exists);
+        }
+
+        private void InitializeNewSession(string nick, int? userId, bool exists)
+        {
             Player = new Player(nick, Difficulty.InitialMood, userId);
             Chubiks = CreateDefaultChubiks();
             ActiveChubik = null;
@@ -106,8 +142,11 @@ namespace Chubiki.Systems
             if (!exists || userId is not > 0 || SqliteStore is null) return null;
 
             GameSaveData? save = SqliteStore.LoadGameState(userId.Value);
-            if (save is null) return null;
+            return save is null ? null : ApplyLoadedSave(nick, userId.Value, save);
+        }
 
+        private GameSaveData ApplyLoadedSave(string nick, int userId, GameSaveData save)
+        {
             Difficulty = DifficultySettings.FromLevel(save.Difficulty);
             Player = new Player(nick, save.PlayerMood, userId);
             Chubiks = CreateDefaultChubiks();

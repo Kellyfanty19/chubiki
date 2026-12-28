@@ -5,18 +5,20 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using Chubiki.Models;
 
 namespace Chubiki.Systems
 {
     /// <summary>
-    /// Хранилище аккаунтов, сохранений прогресса (GameSaves) и таблицы рекордов на базе libsqlite3.
-    /// Повторный вход с тем же логином (без учёта регистра, включая кириллицу) возвращает тот же аккаунт.
+    /// Хранилище аккаунтов (логин + пароль SHA-256), сохранений прогресса (GameSaves) и таблицы рекордов на базе libsqlite3.
+    /// Повторный вход с тем же логином (без учёта регистра, включая кириллицу) проверяет хеш пароля и возвращает тот же аккаунт.
     /// </summary>
     public class SqliteDatabaseStore : IPlayerRegistry, IRecordRepository
     {
-        private const int SQLITE_OK = 0, SQLITE_ROW = 100, DefaultLimit = 100;
+        private const int SQLITE_OK = 0, SQLITE_ROW = 100, SQLITE_DONE = 101, DefaultLimit = 100;
+        private const int MinLoginLength = 3, MaxLoginLength = 20, MinPasswordLength = 4;
         private const string DateFormat = "yyyy-MM-dd HH:mm:ss";
         private static readonly IntPtr SQLITE_TRANSIENT = new(-1);
 
@@ -40,9 +42,10 @@ namespace Chubiki.Systems
                 if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
                 using var db = OpenDb();
                 Exec(db.Handle, @"
-                    PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;
+                    PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;
                     CREATE TABLE IF NOT EXISTS Players (
-                        Id INTEGER PRIMARY KEY AUTOINCREMENT, Nickname TEXT NOT NULL UNIQUE, CreatedAt TEXT NOT NULL);
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT, Nickname TEXT NOT NULL UNIQUE,
+                        PasswordHash TEXT NOT NULL DEFAULT '', CreatedAt TEXT NOT NULL);
                     CREATE TABLE IF NOT EXISTS GameRecords (
                         Id INTEGER PRIMARY KEY AUTOINCREMENT, PlayerId INTEGER NOT NULL, TimeSeconds REAL NOT NULL,
                         FinalMood INTEGER NOT NULL, Difficulty TEXT NOT NULL, PlayedAt TEXT NOT NULL,
@@ -52,7 +55,10 @@ namespace Chubiki.Systems
                         PlayerId INTEGER PRIMARY KEY, Difficulty TEXT NOT NULL, ElapsedSeconds REAL NOT NULL,
                         PlayerMood INTEGER NOT NULL, ButterflyPickedUp INTEGER NOT NULL DEFAULT 0,
                         ButterflyDelivered INTEGER NOT NULL DEFAULT 0, ChubikStates TEXT NOT NULL, SavedAt TEXT NOT NULL,
-                        FOREIGN KEY (PlayerId) REFERENCES Players(Id));");
+                        FOREIGN KEY (PlayerId) REFERENCES Players(Id));
+                    CREATE INDEX IF NOT EXISTS idx_game_records_player ON GameRecords(PlayerId);
+                    CREATE INDEX IF NOT EXISTS idx_game_records_rank   ON GameRecords(FoundCount DESC, TimeSeconds ASC, FinalMood DESC);");
+                TryExec(db.Handle, "ALTER TABLE Players ADD COLUMN PasswordHash TEXT NOT NULL DEFAULT '';");
                 TryExec(db.Handle, "ALTER TABLE GameRecords ADD COLUMN FoundCount INTEGER NOT NULL DEFAULT 4;");
                 TryExec(db.Handle, "ALTER TABLE GameRecords ADD COLUMN EndingTitle TEXT NOT NULL DEFAULT 'Все Чубики собраны';");
                 _sqliteAvailable = true;
@@ -68,6 +74,109 @@ namespace Chubiki.Systems
             catch { _sqliteAvailable = false; return fallback(); }
         }
 
+        /// <summary>Проверяет доступность SQLite и целостность соединения.</summary>
+        public bool TestConnection() => WithDb(db =>
+        {
+            using var stmt = Prepare(db, "SELECT 1;");
+            return sqlite3_step(stmt.Handle) == SQLITE_ROW;
+        }, () => false);
+
+        /// <summary>Вычисляет SHA-256 хеш пароля (64 hex-символа в нижнем регистре).</summary>
+        public static string HashPassword(string password)
+        {
+            using SHA256 sha = SHA256.Create();
+            byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(password ?? string.Empty));
+            var sb = new StringBuilder(hash.Length * 2);
+            for (int i = 0; i < hash.Length; i++) sb.Append(hash[i].ToString("x2"));
+            return sb.ToString();
+        }
+
+        private static string? ValidateCredentials(string nickname, string password, bool checkLoginRules)
+        {
+            string nick = (nickname ?? string.Empty).Trim();
+            if (checkLoginRules)
+            {
+                if (nick.Length < MinLoginLength || nick.Length > MaxLoginLength)
+                    return $"Логин должен содержать от {MinLoginLength} до {MaxLoginLength} символов.";
+                if (nick.Any(char.IsWhiteSpace))
+                    return "Логин не должен содержать пробелы.";
+            }
+            else if (string.IsNullOrWhiteSpace(nick))
+            {
+                return "Введите логин.";
+            }
+
+            if (string.IsNullOrEmpty(password) || password.Length < MinPasswordLength)
+                return $"Пароль должен содержать минимум {MinPasswordLength} символа.";
+            return null;
+        }
+
+        /// <summary>Регистрирует нового игрока с хешем пароля SHA-256; отклоняет занятый логин.</summary>
+        public AuthResult Register(string nickname, string password)
+        {
+            string? err = ValidateCredentials(nickname, password, checkLoginRules: true);
+            if (err is not null) return AuthResult.Fail(err);
+
+            string nick = nickname.Trim();
+            string hash = HashPassword(password);
+            DateTime now = DateTime.Now;
+
+            return WithDb(db =>
+            {
+                if (FindPlayerRow(db, nick, now) is not null)
+                    return AuthResult.Fail("Такой игрок уже есть. Выберите другой логин или перейдите во «Вход».");
+
+                using (var ins = Prepare(db, "INSERT INTO Players (Nickname, PasswordHash, CreatedAt) VALUES (?1, ?2, ?3);"))
+                {
+                    BindText(ins.Handle, 1, nick);
+                    BindText(ins.Handle, 2, hash);
+                    BindText(ins.Handle, 3, FormatDate(now));
+                    int rc = sqlite3_step(ins.Handle);
+                    if (rc != SQLITE_OK && rc != SQLITE_DONE && FindPlayerRow(db, nick, now) is not null)
+                        return AuthResult.Fail("Такой игрок уже есть. Выберите другой логин или перейдите во «Вход».");
+                }
+
+                var created = FindPlayerRow(db, nick, now);
+                if (created is null) return AuthResult.Fail("Не удалось создать аккаунт в базе данных.");
+                created.Value.Account.IsExistingAccount = false;
+                return AuthResult.Ok(created.Value.Account);
+            }, () => AuthResult.Fail("База данных недоступна. Попробуйте режим «Гость»."));
+        }
+
+        /// <summary>Проверяет логин (без учёта регистра кириллицы/латиницы) и SHA-256 хеш пароля.</summary>
+        public AuthResult Login(string nickname, string password)
+        {
+            string? err = ValidateCredentials(nickname, password, checkLoginRules: false);
+            if (err is not null) return AuthResult.Fail(err);
+
+            string nick = nickname.Trim();
+            string hash = HashPassword(password);
+            DateTime now = DateTime.Now;
+
+            return WithDb(db =>
+            {
+                var found = FindPlayerRow(db, nick, now);
+                if (found is null) return AuthResult.Fail("Неверный логин или пароль.");
+
+                var (account, storedHash) = found.Value;
+                if (string.IsNullOrEmpty(storedHash))
+                {
+                    // Мягкое обновление старого аккаунта из версии без паролей
+                    using var upd = Prepare(db, "UPDATE Players SET PasswordHash = ?1 WHERE Id = ?2;");
+                    BindText(upd.Handle, 1, hash);
+                    sqlite3_bind_int(upd.Handle, 2, account.Id);
+                    sqlite3_step(upd.Handle);
+                }
+                else if (!storedHash.Equals(hash, StringComparison.OrdinalIgnoreCase))
+                {
+                    return AuthResult.Fail("Неверный логин или пароль.");
+                }
+
+                account.IsExistingAccount = true;
+                return AuthResult.Ok(account);
+            }, () => AuthResult.Fail("База данных недоступна. Попробуйте режим «Гость»."));
+        }
+
         /// <summary>Регистрирует нового игрока или входит в существующий аккаунт (регистронезависимо, включая кириллицу).</summary>
         public UserAccount RegisterOrGetByNickname(string nickname)
         {
@@ -75,38 +184,40 @@ namespace Chubiki.Systems
             DateTime now = DateTime.Now;
             return WithDb(db =>
             {
-                var existing = FindPlayerByNickname(db, nick, now);
-                if (existing is not null) return existing;
+                var existing = FindPlayerRow(db, nick, now);
+                if (existing is not null) return existing.Value.Account;
 
-                using (var ins = Prepare(db, "INSERT OR IGNORE INTO Players (Nickname, CreatedAt) VALUES (?1, ?2);"))
+                using (var ins = Prepare(db, "INSERT OR IGNORE INTO Players (Nickname, PasswordHash, CreatedAt) VALUES (?1, ?2, ?3);"))
                 {
                     BindText(ins.Handle, 1, nick);
-                    BindText(ins.Handle, 2, FormatDate(now));
+                    BindText(ins.Handle, 2, string.Empty);
+                    BindText(ins.Handle, 3, FormatDate(now));
                     sqlite3_step(ins.Handle);
                 }
-                var created = FindPlayerByNickname(db, nick, now);
-                if (created is not null) { created.IsExistingAccount = false; return created; }
+                var created = FindPlayerRow(db, nick, now);
+                if (created is not null) { created.Value.Account.IsExistingAccount = false; return created.Value.Account; }
                 return new UserAccount(0, nick, now);
             }, () => new UserAccount(0, nick, now));
         }
 
-        private static UserAccount? FindPlayerByNickname(IntPtr db, string nick, DateTime fallback)
+        private static (UserAccount Account, string PasswordHash)? FindPlayerRow(IntPtr db, string nick, DateTime fallback)
         {
-            using (var exact = Prepare(db, "SELECT Id, Nickname, CreatedAt FROM Players WHERE Nickname = ?1 LIMIT 1;"))
+            using (var exact = Prepare(db, "SELECT Id, Nickname, PasswordHash, CreatedAt FROM Players WHERE Nickname = ?1 LIMIT 1;"))
             {
                 BindText(exact.Handle, 1, nick);
-                if (sqlite3_step(exact.Handle) == SQLITE_ROW) return ReadAccount(exact.Handle, nick, fallback);
+                if (sqlite3_step(exact.Handle) == SQLITE_ROW) return ReadPlayerRow(exact.Handle, nick, fallback);
             }
             // Встроенный SQLite LOWER() не умеет в кириллицу — проверяем без учёта регистра в C#
-            using var scan = Prepare(db, "SELECT Id, Nickname, CreatedAt FROM Players;");
+            using var scan = Prepare(db, "SELECT Id, Nickname, PasswordHash, CreatedAt FROM Players;");
             while (sqlite3_step(scan.Handle) == SQLITE_ROW)
                 if (ReadText(scan.Handle, 1, string.Empty).Equals(nick, StringComparison.OrdinalIgnoreCase))
-                    return ReadAccount(scan.Handle, nick, fallback);
+                    return ReadPlayerRow(scan.Handle, nick, fallback);
             return null;
         }
 
-        private static UserAccount ReadAccount(IntPtr stmt, string fallbackNick, DateTime fallbackDate) =>
-            new(sqlite3_column_int(stmt, 0), ReadText(stmt, 1, fallbackNick), ParseDate(ReadText(stmt, 2, ""), fallbackDate), true);
+        private static (UserAccount Account, string PasswordHash) ReadPlayerRow(IntPtr stmt, string fallbackNick, DateTime fallbackDate) =>
+            (new UserAccount(sqlite3_column_int(stmt, 0), ReadText(stmt, 1, fallbackNick), ParseDate(ReadText(stmt, 3, ""), fallbackDate), true),
+             ReadText(stmt, 2, string.Empty));
 
         public int GetRegisteredPlayerCount() => WithDb(db =>
         {
@@ -232,7 +343,7 @@ namespace Chubiki.Systems
         private DbHandle OpenDb()
         {
             int rc = sqlite3_open(ToUtf8Z(_dbFilePath), out IntPtr db);
-            if (rc == SQLITE_OK) return new DbHandle(db);
+            if (rc == SQLITE_OK) { TryExec(db, "PRAGMA foreign_keys = ON;"); return new DbHandle(db); }
             if (db != IntPtr.Zero) sqlite3_close(db);
             throw new InvalidOperationException($"sqlite3_open failed: {rc}");
         }

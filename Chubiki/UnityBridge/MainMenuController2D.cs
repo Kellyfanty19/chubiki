@@ -65,14 +65,16 @@ namespace Chubiki.UnityBridge
 
         [Header("Intro Login Input")]
         [SerializeField] private TMP_InputField? loginInput;
+        [SerializeField] private TMP_InputField? passwordInput;
         [SerializeField] private TMP_Text? passwordDisplayText;
         [SerializeField] private TMP_Text? loginErrorText;
         [SerializeField] private Button? continueButton;
+        [SerializeField] private Button? authModeToggleButton;
+        [SerializeField] private TMP_Text? authModeToggleText;
         [SerializeField] private Button? skipIntroButton;
-        [SerializeField] private float autoPasswordCharDelay = 0.06f;
 
         private Vector2 _plobStart, _blimStart, _nanoStart, _dapStart;
-        private bool _positionsCached, _isSubmittingLogin, _isIntroPlaying;
+        private bool _positionsCached, _isSubmittingLogin, _isIntroPlaying, _isRegisterMode = true;
         private Coroutine? _activeIntroRoutine;
         private GameObject? _returnPanelAfterSaves;
 
@@ -129,8 +131,127 @@ namespace Chubiki.UnityBridge
         {
             CacheChubikStartPositions();
             ApplyFixedMainMenuButtonLayout(mainMenuPanel != null ? mainMenuPanel.transform : null);
+            EnsureAuthUiControls();
             PrepareInitialPanelState();
-            if (loginInput != null) loginInput.onSubmit.AddListener(_ => OnConfirmLoginClicked());
+            if (loginInput != null)
+            {
+                loginInput.onSubmit.AddListener(_ =>
+                {
+                    if (passwordInput != null && string.IsNullOrEmpty(passwordInput.text))
+                        passwordInput.ActivateInputField();
+                    else
+                        OnConfirmLoginClicked();
+                });
+            }
+            if (passwordInput != null) passwordInput.onSubmit.AddListener(_ => OnConfirmLoginClicked());
+            UpdateAuthModeLabels();
+        }
+
+        /// <summary>Заменяет декоративный автопароль на реальное поле ввода TMP_InputField (Password) и добавляет кнопку режима Вход/Регистрация.</summary>
+        private void EnsureAuthUiControls()
+        {
+            if (passwordDisplayText != null) passwordDisplayText.gameObject.SetActive(false);
+            if (loginInput == null) return;
+
+            Transform parent = loginInput.transform.parent;
+            RectTransform? loginRt = loginInput.GetComponent<RectTransform>();
+            if (passwordInput == null)
+            {
+                Transform? existing = parent.Find("PasswordInputField");
+                if (existing != null) passwordInput = existing.GetComponent<TMP_InputField>();
+            }
+
+            if (passwordInput == null)
+            {
+                GameObject passGo = Instantiate(loginInput.gameObject, parent);
+                passGo.name = "PasswordInputField";
+                passwordInput = passGo.GetComponent<TMP_InputField>();
+                RectTransform? passRt = passGo.GetComponent<RectTransform>();
+                if (passRt != null && loginRt != null)
+                {
+                    passRt.anchorMin = loginRt.anchorMin;
+                    passRt.anchorMax = loginRt.anchorMax;
+                    passRt.pivot = loginRt.pivot;
+                    passRt.sizeDelta = loginRt.sizeDelta;
+                    float y = passwordDisplayText != null ? passwordDisplayText.rectTransform.anchoredPosition.y : loginRt.anchoredPosition.y - 77f;
+                    passRt.anchoredPosition = new Vector2(loginRt.anchoredPosition.x, y);
+                }
+                if (passwordInput != null)
+                {
+                    passwordInput.text = string.Empty;
+                    if (passwordInput.placeholder is TMP_Text ph) ph.text = "Пароль...";
+                    passwordInput.onSubmit.RemoveAllListeners();
+                }
+            }
+
+            if (passwordInput != null)
+            {
+                passwordInput.contentType = TMP_InputField.ContentType.Password;
+                passwordInput.asteriskChar = '*';
+                passwordInput.ForceLabelUpdate();
+            }
+
+            if (authModeToggleButton == null && parent != null && loginRt != null)
+            {
+                Transform? existingBtn = parent.Find("AuthModeToggleButton");
+                if (existingBtn != null)
+                {
+                    authModeToggleButton = existingBtn.GetComponent<Button>();
+                    authModeToggleText = existingBtn.GetComponentInChildren<TMP_Text>();
+                }
+                else
+                {
+                    var btnGo = new GameObject("AuthModeToggleButton", typeof(RectTransform), typeof(Image), typeof(Button));
+                    btnGo.transform.SetParent(parent, false);
+                    var rt = btnGo.GetComponent<RectTransform>();
+                    rt.anchorMin = loginRt.anchorMin;
+                    rt.anchorMax = loginRt.anchorMax;
+                    rt.pivot = new Vector2(0.5f, 0.5f);
+                    rt.sizeDelta = new Vector2(Mathf.Max(220f, loginRt.sizeDelta.x), 34f);
+                    float passY = passwordInput != null ? passwordInput.GetComponent<RectTransform>().anchoredPosition.y : loginRt.anchoredPosition.y - 77f;
+                    rt.anchoredPosition = new Vector2(loginRt.anchoredPosition.x, passY - 48f);
+
+                    var img = btnGo.GetComponent<Image>();
+                    img.color = new Color(1f, 0.90f, 0.94f, 0.96f);
+                    authModeToggleButton = btnGo.GetComponent<Button>();
+                    authModeToggleButton.targetGraphic = img;
+
+                    var txtGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+                    txtGo.transform.SetParent(btnGo.transform, false);
+                    var txtRt = txtGo.GetComponent<RectTransform>();
+                    txtRt.anchorMin = Vector2.zero; txtRt.anchorMax = Vector2.one;
+                    txtRt.offsetMin = Vector2.zero; txtRt.offsetMax = Vector2.zero;
+                    authModeToggleText = txtGo.GetComponent<TextMeshProUGUI>();
+                    authModeToggleText.alignment = TextAlignmentOptions.Center;
+                    authModeToggleText.fontSize = 18f;
+                    authModeToggleText.color = new Color(0.75f, 0.16f, 0.40f, 1f);
+                    if (savesTableFont != null) authModeToggleText.font = savesTableFont;
+                }
+            }
+
+            if (authModeToggleButton != null)
+            {
+                authModeToggleButton.onClick.RemoveAllListeners();
+                authModeToggleButton.onClick.AddListener(ToggleAuthMode);
+            }
+        }
+
+        public void ToggleAuthMode()
+        {
+            _isRegisterMode = !_isRegisterMode;
+            if (loginErrorText != null) loginErrorText.text = string.Empty;
+            UpdateAuthModeLabels();
+        }
+
+        private void UpdateAuthModeLabels()
+        {
+            if (authModeToggleText != null)
+                authModeToggleText.text = _isRegisterMode ? "Режим: Регистрация (перекл. на Вход)" : "Режим: Вход (перекл. на Регистрацию)";
+            if (continueButton != null)
+            {
+                TMP_Text? btnText = continueButton.GetComponentInChildren<TMP_Text>();
+                if (btnText != null) btnText.text = _isRegisterMode ? "Создать" : "Войти";
+            }
         }
 
         /// <summary>Гарантирует чистое состояние UI в кадре 0 без мелькания лишних панелей и кнопок.</summary>
@@ -148,6 +269,12 @@ namespace Chubiki.UnityBridge
 
         private void Update()
         {
+            if (Input.GetKeyDown(KeyCode.Tab) && introRegistrationPanel != null && introRegistrationPanel.activeSelf && !_isIntroPlaying && !_isSubmittingLogin)
+            {
+                if (loginInput != null && loginInput.isFocused && passwordInput != null) passwordInput.ActivateInputField();
+                else if (passwordInput != null && passwordInput.isFocused && loginInput != null) loginInput.ActivateInputField();
+            }
+
             if (!_isIntroPlaying || _isSubmittingLogin) return;
             if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Escape))
                 OnSkipIntroClicked();
@@ -275,16 +402,35 @@ namespace Chubiki.UnityBridge
         {
             if (_isSubmittingLogin) return;
             string rawLogin = loginInput != null ? loginInput.text.Trim() : string.Empty;
+            string rawPassword = passwordInput != null ? passwordInput.text : string.Empty;
+
             if (string.IsNullOrWhiteSpace(rawLogin))
             {
-                if (loginErrorText != null) loginErrorText.text = "Введите логин (никнейм), чтобы начать!";
+                if (loginErrorText != null) loginErrorText.text = "Введите логин (3–20 символов без пробелов)!";
                 return;
+            }
+            if (rawPassword.Length < 4)
+            {
+                if (loginErrorText != null) loginErrorText.text = "Пароль должен содержать минимум 4 символа!";
+                if (passwordInput != null) passwordInput.ActivateInputField();
+                return;
+            }
+
+            if (storyController != null)
+            {
+                AuthResult auth = storyController.AuthenticateAndBeginGame(
+                    rawLogin, rawPassword, _isRegisterMode, playIntroDialogue: heroLineText == null);
+                if (!auth.Success)
+                {
+                    if (loginErrorText != null) loginErrorText.text = auth.ErrorMessage;
+                    return;
+                }
             }
 
             if (loginErrorText != null) loginErrorText.text = string.Empty;
             StopActiveIntroRoutine();
-            _isSubmittingLogin = true;
-            _activeIntroRoutine = StartCoroutine(AutoTypePasswordAndStartRoutine(rawLogin));
+            _isSubmittingLogin = false;
+            HideAllPanels();
         }
 
         public void OnSkipIntroClicked()
@@ -362,40 +508,28 @@ namespace Chubiki.UnityBridge
             if (dap != null) dap.anchoredPosition = Vector2.Lerp(_dapStart, _dapStart + dapScatterOffset, eased);
         }
 
-        private IEnumerator AutoTypePasswordAndStartRoutine(string login)
-        {
-            if (continueButton != null) continueButton.interactable = false;
-            if (loginInput != null) loginInput.interactable = false;
-
-            if (passwordDisplayText != null)
-            {
-                passwordDisplayText.text = string.Empty;
-                for (int i = 0; i < 8; i++)
-                {
-                    passwordDisplayText.text += "*";
-                    yield return new WaitForSeconds(autoPasswordCharDelay);
-                }
-            }
-
-            yield return new WaitForSeconds(0.2f);
-            HideAllPanels();
-            _isSubmittingLogin = false;
-            _activeIntroRoutine = null;
-
-            if (storyController != null)
-                storyController.BeginGameWithLogin(login, playIntroDialogue: heroLineText == null);
-        }
-
         private void ShowLoginCard()
         {
             if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);
             if (skipIntroButton != null) skipIntroButton.gameObject.SetActive(false);
             if (loginCard != null) loginCard.SetActive(true);
+            if (passwordDisplayText != null) passwordDisplayText.gameObject.SetActive(false);
             if (loginInput != null)
             {
                 loginInput.interactable = true;
                 loginInput.ActivateInputField();
             }
+            if (passwordInput != null)
+            {
+                passwordInput.gameObject.SetActive(true);
+                passwordInput.interactable = true;
+            }
+            if (authModeToggleButton != null)
+            {
+                authModeToggleButton.gameObject.SetActive(true);
+                authModeToggleButton.interactable = true;
+            }
+            UpdateAuthModeLabels();
             if (continueButton != null) continueButton.interactable = true;
         }
 
@@ -412,7 +546,18 @@ namespace Chubiki.UnityBridge
                 loginInput.text = string.Empty;
                 loginInput.interactable = loginCard != null;
             }
-            if (passwordDisplayText != null) passwordDisplayText.text = string.Empty;
+            if (passwordInput != null)
+            {
+                passwordInput.text = string.Empty;
+                passwordInput.interactable = loginCard != null;
+                passwordInput.gameObject.SetActive(loginCard != null);
+            }
+            if (passwordDisplayText != null)
+            {
+                passwordDisplayText.text = string.Empty;
+                passwordDisplayText.gameObject.SetActive(false);
+            }
+            if (authModeToggleButton != null) authModeToggleButton.gameObject.SetActive(loginCard != null);
             if (loginErrorText != null) loginErrorText.text = string.Empty;
             if (heroLineText != null) heroLineText.text = string.Empty;
             if (dialogueBoxPanel != null) dialogueBoxPanel.SetActive(false);

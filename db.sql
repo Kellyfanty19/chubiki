@@ -19,11 +19,12 @@ PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
 
--- 1. Аккаунты игроков (вход по логину без учёта регистра; пароль декоративный)
+-- 1. Аккаунты игроков (вход по логину без учёта регистра + пароль SHA-256)
 CREATE TABLE IF NOT EXISTS Players (
-    Id        INTEGER PRIMARY KEY AUTOINCREMENT,
-    Nickname  TEXT    NOT NULL UNIQUE,
-    CreatedAt TEXT    NOT NULL
+    Id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    Nickname     TEXT    NOT NULL UNIQUE,
+    PasswordHash TEXT    NOT NULL DEFAULT '',
+    CreatedAt    TEXT    NOT NULL
 );
 
 -- 2. Завершённые партии и таблица рекордов (рейтинг Топ-100)
@@ -59,7 +60,8 @@ CREATE INDEX IF NOT EXISTS idx_game_records_rank   ON GameRecords(FoundCount DES
 -- ----------------------------------------------------------------------------
 -- Примеры проверочных запросов (выполнить в sqlite3 после игры):
 --
---   SELECT * FROM Players;
+--   SELECT Id, Nickname, length(PasswordHash) AS HashLen, substr(PasswordHash, 1, 12) || '...' AS HashPreview, CreatedAt
+--   FROM Players;
 --   SELECT * FROM GameSaves;
 --   SELECT p.Nickname, r.FoundCount, r.TimeSeconds, r.FinalMood,
 --          r.Difficulty, r.EndingTitle, r.PlayedAt

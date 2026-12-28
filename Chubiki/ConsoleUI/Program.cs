@@ -37,25 +37,95 @@ namespace Chubiki.ConsoleUI
 
         private static bool RunMainMenuLoop(GameEngine engine, ConsoleRenderer renderer)
         {
+            bool dbOnline = engine.TestDatabaseConnection();
+            if (!dbOnline)
+            {
+                Console.ForegroundColor = ConsoleColor.Yellow;
+                Console.WriteLine("База данных SQLite недоступна — игра продолжится в режиме гостя без сохранения.");
+                Console.ResetColor();
+            }
+
+            UserAccount? account = dbOnline ? RunAuthMenu(engine, renderer) : new UserAccount(0, "Гость", DateTime.Now);
+            if (account is null)
+            {
+                Console.WriteLine("\nДо встречи в белом пространстве Чубиков!");
+                return false;
+            }
+
             bool keepRunning = true;
             while (keepRunning)
             {
                 renderer.ShowSplashScreen();
+                Console.WriteLine($"  Текущий игрок: {account.Nickname}{(account.Id > 0 ? " (SQLite)" : " (Гость — без сохранения)")}");
                 renderer.ShowMainMenu();
 
                 int menuChoice = InputValidator.ReadIntInRange("Выберите пункт меню", 0, 3);
-                keepRunning = HandleMenuSelection(menuChoice, engine, renderer);
+                keepRunning = HandleMenuSelection(menuChoice, engine, renderer, account);
             }
 
             return true;
         }
 
-        private static bool HandleMenuSelection(int menuChoice, GameEngine engine, ConsoleRenderer renderer)
+        /// <summary>Стартовый экран авторизации по ТЗ: Вход / Регистрация / Гость / Выход.</summary>
+        private static UserAccount? RunAuthMenu(GameEngine engine, ConsoleRenderer renderer)
+        {
+            while (true)
+            {
+                renderer.ShowSplashScreen();
+                Console.WriteLine("  1. Вход");
+                Console.WriteLine("  2. Регистрация");
+                Console.WriteLine("  3. Войти как гость (без сохранения)");
+                Console.WriteLine("  0. Выход\n");
+
+                int choice = InputValidator.ReadIntInRange("Авторизация", 0, 3);
+                switch (choice)
+                {
+                    case 0:
+                        return null;
+                    case 3:
+                        return new UserAccount(0, "Гость", DateTime.Now);
+                    case 1:
+                    {
+                        string login = InputValidator.ReadNonEmptyString("\nЛогин");
+                        string pass = InputValidator.ReadPasswordMasked("Пароль");
+                        AuthResult res = engine.LoginAccount(login, pass);
+                        if (res.Success && res.Account is not null)
+                        {
+                            Console.WriteLine($"\nДобро пожаловать обратно, {res.Account.Nickname}!");
+                            return res.Account;
+                        }
+                        renderer.ShowError(res.ErrorMessage);
+                        break;
+                    }
+                    case 2:
+                    {
+                        string login = InputValidator.ReadNonEmptyString("\nНовый логин (3–20 символов, без пробелов)");
+                        string pass = InputValidator.ReadPasswordMasked("Пароль (мин. 4 символа)");
+                        string confirm = InputValidator.ReadPasswordMasked("Повторите пароль");
+                        if (!string.Equals(pass, confirm, StringComparison.Ordinal))
+                        {
+                            renderer.ShowError("Пароли не совпадают.");
+                            break;
+                        }
+                        AuthResult res = engine.RegisterAccount(login, pass);
+                        if (res.Success && res.Account is not null)
+                        {
+                            Console.WriteLine($"\nАккаунт «{res.Account.Nickname}» успешно зарегистрирован!");
+                            return res.Account;
+                        }
+                        renderer.ShowError(res.ErrorMessage);
+                        break;
+                    }
+                }
+            }
+        }
+
+        private static bool HandleMenuSelection(int menuChoice, GameEngine engine, ConsoleRenderer renderer, UserAccount account)
         {
             switch (menuChoice)
             {
                 case 1:
-                    RunGameSession(engine, renderer);
+                    RunGameSession(engine, renderer, account);
                     return true;
                 case 2:
                     renderer.ShowRules();
@@ -83,24 +153,32 @@ namespace Chubiki.ConsoleUI
             };
         }
 
-        private static bool RunGameSession(GameEngine engine, ConsoleRenderer renderer)
+        private static bool RunGameSession(GameEngine engine, ConsoleRenderer renderer, UserAccount account)
         {
             try
             {
-                string playerName = InputValidator.ReadNonEmptyString("\nРегистрация — введите ваше имя");
-                GameSaveData? resumed = engine.TryResumeAccountSession(playerName);
-                if (resumed is not null)
+                GameSaveData? existingSave = account.Id > 0 ? engine.PeekSavedGame(account.Id) : null;
+                bool startResumed = false;
+                if (existingSave is not null)
                 {
-                    Console.WriteLine($"\nС возвращением, {engine.Player.Name}! Прогресс загружен из SQL ({engine.FoundCount}/4).");
+                    int found = 0;
+                    foreach (var st in existingSave.Chubiks.Values) if (st.IsFound) found++;
+                    Console.WriteLine($"\nНайдено сохранение от {existingSave.SavedAt:dd.MM.yyyy HH:mm} ({found}/4 Чубиков).");
+                    Console.WriteLine("  1. Продолжить сохранение");
+                    Console.WriteLine("  2. Начать новую партию");
+                    startResumed = InputValidator.ReadIntInRange("Выбор", 1, 2) == 1;
+                }
+
+                if (startResumed && engine.TryResumeAccount(account) is not null)
+                {
+                    Console.WriteLine($"\nС возвращением, {engine.Player.Name}! Прогресс загружен из SQLite ({engine.FoundCount}/4).");
                     InputValidator.WaitForContinue();
                 }
                 else
                 {
                     DifficultyLevel difficulty = SelectDifficulty();
-                    engine.StartNewSession(playerName, difficulty);
+                    engine.StartNewSessionForAccount(account, difficulty);
                     engine.SaveProgressToSql();
-                    if (engine.IsReturningPlayer)
-                        Console.WriteLine($"\nС возвращением, {engine.Player.Name}! Начинаем новую партию.");
                     PlayDialogueScene(engine, renderer, "00_intro.json", activeCharacter: null);
                 }
 
