@@ -16,6 +16,7 @@ namespace Chubiki.Systems
         public double NegativeMoodMultiplier { get; }
         public double NegativeChoiceGraceChance { get; }
         public double PositiveChoiceBackfireChance { get; }
+        public double PositiveChoiceOffendChance { get; }
 
         private DifficultySettings(
             DifficultyLevel level,
@@ -26,7 +27,8 @@ namespace Chubiki.Systems
             int? timeLimitSeconds,
             double negativeMoodMultiplier,
             double negativeChoiceGraceChance,
-            double positiveChoiceBackfireChance)
+            double positiveChoiceBackfireChance,
+            double positiveChoiceOffendChance)
         {
             Level = level;
             DisplayName = displayName;
@@ -37,6 +39,7 @@ namespace Chubiki.Systems
             NegativeMoodMultiplier = negativeMoodMultiplier;
             NegativeChoiceGraceChance = negativeChoiceGraceChance;
             PositiveChoiceBackfireChance = positiveChoiceBackfireChance;
+            PositiveChoiceOffendChance = positiveChoiceOffendChance;
         }
 
         public static DifficultySettings Easy => new(
@@ -48,7 +51,8 @@ namespace Chubiki.Systems
             timeLimitSeconds: null,
             negativeMoodMultiplier: 1.0,
             negativeChoiceGraceChance: 0.5,
-            positiveChoiceBackfireChance: 0.0);
+            positiveChoiceBackfireChance: 0.0,
+            positiveChoiceOffendChance: 0.0);
 
         public static DifficultySettings Medium => new(
             level: DifficultyLevel.Medium,
@@ -59,7 +63,8 @@ namespace Chubiki.Systems
             timeLimitSeconds: null,
             negativeMoodMultiplier: 1.4,
             negativeChoiceGraceChance: 0.0,
-            positiveChoiceBackfireChance: 0.0);
+            positiveChoiceBackfireChance: 0.0,
+            positiveChoiceOffendChance: 0.0);
 
         public static DifficultySettings Hard => new(
             level: DifficultyLevel.Hard,
@@ -70,7 +75,8 @@ namespace Chubiki.Systems
             timeLimitSeconds: null,
             negativeMoodMultiplier: 1.8,
             negativeChoiceGraceChance: 0.0,
-            positiveChoiceBackfireChance: 0.5);
+            positiveChoiceBackfireChance: 0.35,
+            positiveChoiceOffendChance: 0.30);
 
         public static DifficultySettings FromLevel(DifficultyLevel level) =>
             level switch

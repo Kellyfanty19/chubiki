@@ -180,7 +180,7 @@ namespace Chubiki.Systems
         }
 
         /// <summary>Сохраняет текущую активную сессию в SQLite (для входа в тот же аккаунт позже).</summary>
-        public bool SaveProgressToSql(bool butterflyPickedUp = false, bool butterflyDelivered = false)
+        public bool SaveProgressToSql(bool butterflyPickedUp = false, bool butterflyDelivered = false, string worldPositions = "")
         {
             if (!IsSessionActive || Player.UserId is not > 0 || SqliteStore is null || IsDefeat) return false;
             var save = new GameSaveData
@@ -192,6 +192,7 @@ namespace Chubiki.Systems
                 PlayerMood = Player.Mood,
                 ButterflyPickedUp = butterflyPickedUp,
                 ButterflyDelivered = butterflyDelivered,
+                WorldPositions = worldPositions ?? string.Empty,
                 SavedAt = DateTime.Now
             };
             foreach (var c in Chubiks) save.Chubiks[c.Name] = (c.Mood, c.IsFound, c.IsOffended);
@@ -289,10 +290,27 @@ namespace Chubiki.Systems
                 return (DialogueManager.AdvanceToNode(choice.GracefulNextNodeId ?? choice.NextNodeId), choice, 0, false, "Чубик смягчился и согласился без споров!");
 
             if (Difficulty.PositiveChoiceBackfireChance > 0 && !isNegative && !string.IsNullOrWhiteSpace(choice.PersuadeNextNodeId) && _rng.NextDouble() < Difficulty.PositiveChoiceBackfireChance)
-                return (DialogueManager.AdvanceToNode(choice.PersuadeNextNodeId), choice, ApplyMoodChange(choice.PersuadeMoodDelta), false, "Чубик засомневался — настроение упало, придётся его уговаривать!");
+            {
+                int persuadeDelta = ApplyMoodChange(choice.PersuadeMoodDelta);
+                if (ActiveChubik?.IsOffended == true)
+                    return (null, choice, persuadeDelta, false, "Чубик не поверил и обиделся — он уходит с карты!");
+                return (DialogueManager.AdvanceToNode(choice.PersuadeNextNodeId), choice, persuadeDelta, false, "Чубик засомневался — настроение упало, придётся его уговаривать!");
+            }
+
+            if (Difficulty.PositiveChoiceOffendChance > 0 && !isNegative && choice.MoodDelta > 0 &&
+                ActiveChubik is not null && !ActiveChubik.IsFound && !ActiveChubik.IsOffended &&
+                !current.Id.StartsWith("plob_help", StringComparison.OrdinalIgnoreCase) &&
+                _rng.NextDouble() < Difficulty.PositiveChoiceOffendChance)
+            {
+                int offendDelta = ApplyMoodChange(-20);
+                if (ActiveChubik.IsOffended)
+                    return (null, choice, offendDelta, false, "На Hard Чубик обиделся даже на добрые слова и ушёл с карты!");
+                return (DialogueManager.AdvanceToNode(choice.NextNodeId), choice, offendDelta, !string.IsNullOrWhiteSpace(choice.TriggerChallengeId), $"На Hard Чубик обиделся даже на добрый ответ! ({offendDelta} настроения)");
+            }
 
             int actualDelta = choice.MoodDelta != 0 ? ApplyMoodChange(choice.MoodDelta) : 0;
-            return (DialogueManager.AdvanceToNode(choice.NextNodeId), choice, actualDelta, !string.IsNullOrWhiteSpace(choice.TriggerChallengeId), null);
+            bool chubikOffended = ActiveChubik?.IsOffended == true;
+            return (chubikOffended ? null : DialogueManager.AdvanceToNode(choice.NextNodeId), choice, actualDelta, !chubikOffended && !string.IsNullOrWhiteSpace(choice.TriggerChallengeId), null);
         }
 
         public List<CharacterRole> GetRemainingChubiks() => Chubiks.Where(c => !c.IsResolved).ToList();
@@ -311,9 +329,9 @@ namespace Chubiki.Systems
         public GameRecord FinalizeDefeatRecord() => SaveSessionRecord("Проигрыш", false);
 
         /// <summary>Сохраняет прогресс в GameSaves, закрывает GameSessions со статусом 'quit' и останавливает сессию.</summary>
-        public void QuitSession()
+        public void QuitSession(bool butterflyPickedUp = false, bool butterflyDelivered = false, string worldPositions = "")
         {
-            SaveProgressToSql();
+            SaveProgressToSql(butterflyPickedUp, butterflyDelivered, worldPositions);
             EndActiveDbSession("quit", "Выход в меню");
             StopSession();
         }

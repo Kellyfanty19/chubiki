@@ -22,6 +22,7 @@ namespace Chubiki.UnityBridge
 
         public bool IsPickedUp { get; private set; }
         public bool IsDelivered { get; private set; }
+        public Vector3 HomePosition => _homePosition;
         public bool IsInPickupRange => !IsPickedUp && !IsDelivered && playerTransform != null &&
             Vector2.Distance(playerTransform.position, _homePosition) <= pickupDistance;
 
@@ -109,6 +110,17 @@ namespace Chubiki.UnityBridge
             _deliveredTarget = target;
             _popTimer = PopDuration;
             if (ChubikiAudioManager2D.Instance != null) ChubikiAudioManager2D.Instance.PlayPickup();
+            transform.position = target.position + new Vector3(0.9f, 0.6f, 0f);
+        }
+
+        /// <summary>Тихо восстанавливает уже переданную Плобу бабочку при загрузке сохранения из SQLite.</summary>
+        public void RestoreDeliveredTo(Transform target)
+        {
+            if (target == null) return;
+            IsPickedUp = _playerInRange = false;
+            IsDelivered = true;
+            _deliveredTarget = target;
+            _followVelocity = Vector3.zero;
             transform.position = target.position + new Vector3(0.9f, 0.6f, 0f);
         }
 
