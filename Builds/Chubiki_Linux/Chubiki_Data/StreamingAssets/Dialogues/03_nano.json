@@ -30,6 +30,8 @@
         {
           "text": "Ладно, я выведу тебя назад. Идём?",
           "nextNodeId": "nano_race_offer",
+          "persuadeNextNodeId": "nano_persuade",
+          "persuadeMoodDelta": -12,
           "isNegative": false,
           "moodDelta": 0,
           "triggerChallengeId": null
@@ -61,8 +63,9 @@
         {
           "text": "Рекорд не считается, если ты потерялся.",
           "nextNodeId": "nano_persuade",
+          "gracefulNextNodeId": "nano_race_offer",
           "isNegative": true,
-          "canBeForgivenOnEasy": false,
+          "canBeForgivenOnEasy": true,
           "moodDelta": -18,
           "triggerChallengeId": null
         }
