@@ -17,6 +17,7 @@ namespace Chubiki.Models
         public int PlayerMood { get; set; }
         public bool ButterflyPickedUp { get; set; }
         public bool ButterflyDelivered { get; set; }
+        public string WorldPositions { get; set; } = string.Empty;
         public Dictionary<string, (int Mood, bool IsFound, bool IsOffended)> Chubiks { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public DateTime SavedAt { get; set; } = DateTime.Now;
     }

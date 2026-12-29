@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS GameSaves (
     ButterflyPickedUp  INTEGER NOT NULL DEFAULT 0,
     ButterflyDelivered INTEGER NOT NULL DEFAULT 0,
     ChubikStates       TEXT    NOT NULL,
+    WorldPositions     TEXT    NOT NULL DEFAULT '',
     SavedAt            TEXT    NOT NULL,
     FOREIGN KEY (PlayerId) REFERENCES Players(Id)
 );

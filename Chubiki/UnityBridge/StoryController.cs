@@ -2,6 +2,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using TMPro;
 using UnityEngine;
@@ -71,6 +72,8 @@ namespace Chubiki.UnityBridge
         private int _dialogueClosedFrame = -1, _dialogueOpenedFrame = -1, _tutorialOpenedFrame = -1, _lastDialogueActionFrame = -1, _selectedChoiceIndex, _activeChoiceCount, _lastChoiceMoodDelta;
         private readonly (Image? Bg, Image? Border)[] _choiceVisuals = new (Image?, Image?)[3];
         private Vector3 _playerSpawnPosition = new Vector3(4.5f, -13.5f, 0f);
+        private Vector3 _dapMeadowInitialPosition;
+        private Vector3 _dapMeadowOffsetFromDap = new Vector3(-20.5f, 0f, 0f);
         private GameRecord? _pendingVictoryRecord;
 
         // Печатная машинка (использует maxVisibleCharacters и не пересобирает меш впустую)
@@ -136,6 +139,13 @@ namespace Chubiki.UnityBridge
                 GameObject? meadowObj = GameObject.Find("DapFlowerMeadow");
                 if (meadowObj != null) dapFlowerMeadow = meadowObj.transform;
             }
+            if (dapFlowerMeadow != null)
+            {
+                _dapMeadowInitialPosition = dapFlowerMeadow.position;
+                ChubikNPC2D? dapNpc = FindNpcById("Dap");
+                if (dapNpc != null)
+                    _dapMeadowOffsetFromDap = dapFlowerMeadow.position - dapNpc.transform.position;
+            }
             if (dialogueSpeakerBadge == null && dialogueBoxPanel != null)
             {
                 Transform? badgeTr = dialogueBoxPanel.transform.Find("SpeakerBadge");
@@ -162,17 +172,55 @@ namespace Chubiki.UnityBridge
         private void OnDestroy() { if (Engine is not null) Engine.OnChubikOffended -= HandleChubikOffended; }
         private void OnApplicationQuit() => SaveProgressToSql();
 
-        /// <summary>Сохраняет текущее состояние сессии (Чубиков, бабочки, таймера) в SQLite для аккаунта игрока.</summary>
+        /// <summary>Сохраняет текущее состояние сессии (Чубиков, бабочки, таймера и всех координат) в SQLite.</summary>
         public void SaveProgressToSql()
         {
             if (Engine is null || !Engine.IsSessionActive || Engine.IsDefeat) return;
             try
             {
-                Engine.SaveProgressToSql(
-                    butterflyItem != null && butterflyItem.IsPickedUp,
-                    butterflyItem != null && butterflyItem.IsDelivered);
+                var (bfPicked, bfDelivered, worldPos) = CaptureSaveSnapshot();
+                Engine.SaveProgressToSql(bfPicked, bfDelivered, worldPos);
             }
             catch (Exception ex) { Debug.LogWarning($"[SQL] Ошибка автосохранения: {ex.Message}"); }
+        }
+
+        private (bool ButterflyPickedUp, bool ButterflyDelivered, string WorldPositions) CaptureSaveSnapshot()
+        {
+            bool plobFound = Engine?.GetChubikByName("Plob")?.IsFound == true;
+            bool bfPicked = butterflyItem != null && butterflyItem.IsPickedUp && !plobFound;
+            bool bfDelivered = (butterflyItem != null && butterflyItem.IsDelivered) || plobFound;
+            return (bfPicked, bfDelivered, CaptureWorldPositions());
+        }
+
+        private string CaptureWorldPositions()
+        {
+            var parts = new List<string>(8);
+            void Add(string key, Vector3 pos) => parts.Add(string.Format(CultureInfo.InvariantCulture, "{0}:{1:F2},{2:F2}", key, pos.x, pos.y));
+            if (playerTransform != null) Add("Player", playerTransform.position);
+            if (dapFlowerMeadow != null) Add("DapMeadow", dapFlowerMeadow.position);
+            if (butterflyItem != null) Add("Butterfly", butterflyItem.HomePosition);
+            if (allNpcs != null)
+                for (int i = 0; i < allNpcs.Length; i++)
+                    if (allNpcs[i] != null && !string.IsNullOrWhiteSpace(allNpcs[i].ChubikId))
+                        Add(allNpcs[i].ChubikId, allNpcs[i].transform.position);
+            return string.Join("|", parts);
+        }
+
+        private static Dictionary<string, Vector2> ParseWorldPositions(string raw)
+        {
+            var map = new Dictionary<string, Vector2>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(raw)) return map;
+            foreach (string entry in raw.Split('|', StringSplitOptions.RemoveEmptyEntries))
+            {
+                int colon = entry.IndexOf(':');
+                if (colon <= 0 || colon >= entry.Length - 1) continue;
+                string[] xy = entry.Substring(colon + 1).Split(',');
+                if (xy.Length == 2 &&
+                    float.TryParse(xy[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float x) &&
+                    float.TryParse(xy[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float y))
+                    map[entry.Substring(0, colon)] = new Vector2(x, y);
+            }
+            return map;
         }
 
         private void Start()
@@ -347,9 +395,8 @@ namespace Chubiki.UnityBridge
         private void BeginGameForAuthenticatedAccount(UserAccount account, bool resumeSave, bool playIntroDialogue)
         {
             if (Engine is null) return;
-            ResetWorldForNewSession();
-
             GameSaveData? resumed = resumeSave ? Engine.TryResumeAccount(account) : null;
+            ResetWorldForNewSession(randomizePositions: resumed is null);
             SetHudVisible(true);
 
             if (resumed is not null)
@@ -385,9 +432,8 @@ namespace Chubiki.UnityBridge
         {
             if (Engine is null) return false;
             string cleanLogin = string.IsNullOrWhiteSpace(login) ? defaultPlayerName : login.Trim();
-            ResetWorldForNewSession();
-
             GameSaveData? resumed = Engine.TryResumeAccountSession(cleanLogin);
+            ResetWorldForNewSession(randomizePositions: resumed is null);
             SetHudVisible(true);
 
             if (resumed is not null)
@@ -423,6 +469,9 @@ namespace Chubiki.UnityBridge
         private void ApplyLoadedSaveToWorld(GameSaveData save)
         {
             if (Engine is null) return;
+            var savedPos = ParseWorldPositions(save.WorldPositions);
+            bool hasSavedMeadow = savedPos.TryGetValue("DapMeadow", out Vector2 meadowPos);
+
             ChubikNPC2D? plobNpc = FindNpcById("Plob");
             if (allNpcs != null)
             {
@@ -432,14 +481,62 @@ namespace Chubiki.UnityBridge
                     if (npc == null) continue;
                     CharacterRole? role = Engine.GetChubikByName(npc.ChubikId);
                     if (role is null) continue;
-                    if (role.IsFound) npc.RestoreAsCompletedOnPodium();
-                    else if (role.IsOffended) npc.RestoreAsOffended();
+                    if (role.IsFound) { npc.RestoreAsCompletedOnPodium(); continue; }
+                    if (role.IsOffended) { npc.RestoreAsOffended(); continue; }
+
+                    if (savedPos.TryGetValue(npc.ChubikId, out Vector2 npcPos))
+                    {
+                        Vector3 prevPos = npc.transform.position;
+                        npc.SetSpawnPosition(new Vector3(npcPos.x, npcPos.y, prevPos.z));
+                    }
                 }
             }
+
+            if (dapFlowerMeadow != null)
+            {
+                dapFlowerMeadow.gameObject.SetActive(true);
+                Vector2 savedCenter = meadowPos - (Vector2)_dapMeadowOffsetFromDap;
+                bool validSavedMeadow = hasSavedMeadow && Mathf.Abs(savedCenter.x) <= 22f && Mathf.Abs(savedCenter.y) <= 22f;
+                ChubikNPC2D? dapNpc = FindNpcById("Dap");
+                CharacterRole? dapRole = Engine.GetChubikByName("Dap");
+
+                if (dapNpc != null && dapRole is not null && !dapRole.IsFound && !dapRole.IsOffended)
+                {
+                    if (validSavedMeadow && Vector2.Distance(savedCenter, dapNpc.transform.position) <= 12f)
+                        dapFlowerMeadow.position = new Vector3(meadowPos.x, meadowPos.y, _dapMeadowInitialPosition.z);
+                    else
+                        MoveDapMeadowTo(dapNpc.transform.position);
+                }
+                else
+                {
+                    dapFlowerMeadow.position = validSavedMeadow
+                        ? new Vector3(meadowPos.x, meadowPos.y, _dapMeadowInitialPosition.z)
+                        : _dapMeadowInitialPosition;
+                }
+            }
+
+            if (savedPos.TryGetValue("Player", out Vector2 pPos) && playerTransform != null)
+            {
+                playerTransform.position = new Vector3(pPos.x, pPos.y, playerTransform.position.z);
+                Rigidbody2D? rb = playerTransform.GetComponent<Rigidbody2D>();
+                if (rb != null) rb.linearVelocity = Vector2.zero;
+                if (cameraFollow != null) cameraFollow.SnapToTarget();
+            }
+
             if (butterflyItem != null)
             {
-                if (save.ButterflyDelivered && plobNpc != null) butterflyItem.DeliverTo(plobNpc.transform);
-                else if (save.ButterflyPickedUp) butterflyItem.RestorePickedUp();
+                if (savedPos.TryGetValue("Butterfly", out Vector2 bfPos))
+                    butterflyItem.SetSpawnPosition(new Vector3(bfPos.x, bfPos.y, butterflyItem.transform.position.z));
+
+                bool plobAlreadyFound = Engine.GetChubikByName("Plob")?.IsFound == true;
+                if ((save.ButterflyDelivered || plobAlreadyFound) && plobNpc != null)
+                    butterflyItem.RestoreDeliveredTo(plobNpc.transform);
+                else if (save.ButterflyPickedUp)
+                    butterflyItem.RestorePickedUp();
+
+                _butterflySpawnedOnDapFlowers = dapFlowerMeadow != null &&
+                    !butterflyItem.IsPickedUp && !butterflyItem.IsDelivered &&
+                    Vector2.Distance(butterflyItem.HomePosition, GetDapMeadowWorldCenter()) <= 6.5f;
             }
         }
 
@@ -561,7 +658,11 @@ namespace Chubiki.UnityBridge
 
         public void ReturnToMainMenu()
         {
-            Engine?.QuitSession();
+            if (Engine is not null)
+            {
+                var (bfPicked, bfDelivered, worldPos) = CaptureSaveSnapshot();
+                Engine.QuitSession(bfPicked, bfDelivered, worldPos);
+            }
             ChubikiAudioManager2D.Instance?.StopChubikVoice();
             ResetSessionFlags(stopEngine: true);
             SetDialogueBoxVisible(false);
@@ -1156,7 +1257,7 @@ namespace Chubiki.UnityBridge
         {
             if (butterflyItem == null || butterflyItem.IsPickedUp || butterflyItem.IsDelivered) return false;
             if (_butterflySpawnedOnDapFlowers) return true;
-            if (dapFlowerMeadow != null && Vector2.Distance(butterflyItem.transform.position, dapFlowerMeadow.position) <= 6.5f)
+            if (dapFlowerMeadow != null && Vector2.Distance(butterflyItem.transform.position, GetDapMeadowWorldCenter()) <= 6.5f)
                 return true;
 
             ChubikNPC2D? dapNpc = FindNpcById("Dap");
@@ -1378,7 +1479,7 @@ namespace Chubiki.UnityBridge
             HideFinaleBeacon();
         }
 
-        private void ResetWorldForNewSession()
+        private void ResetWorldForNewSession(bool randomizePositions = true)
         {
             _challengeMovementLocked = IsReadyForFinale = _isPlayingFinaleOutro = _inFinaleRange = false;
             HideFinaleBeacon();
@@ -1390,7 +1491,8 @@ namespace Chubiki.UnityBridge
                 for (int i = 0; i < allNpcs.Length; i++)
                     if (allNpcs[i] != null) allNpcs[i].ResetNpcState();
 
-            RandomizeChubikPositions();
+            if (randomizePositions) RandomizeChubikPositions();
+            else if (FindNpcById("Dap") is ChubikNPC2D dapNpc) MoveDapMeadowTo(dapNpc.transform.position);
 
             if (playerTransform != null)
             {
@@ -1399,6 +1501,19 @@ namespace Chubiki.UnityBridge
                 if (rb != null) rb.linearVelocity = Vector2.zero;
             }
             if (cameraFollow != null) cameraFollow.SnapToTarget();
+        }
+
+        private Vector3 GetDapMeadowWorldCenter() =>
+            dapFlowerMeadow != null ? dapFlowerMeadow.position - _dapMeadowOffsetFromDap : Vector3.zero;
+
+        private void MoveDapMeadowTo(Vector3 dapWorldPos)
+        {
+            if (dapFlowerMeadow == null) return;
+            dapFlowerMeadow.gameObject.SetActive(true);
+            dapFlowerMeadow.position = new Vector3(
+                dapWorldPos.x + _dapMeadowOffsetFromDap.x,
+                dapWorldPos.y + _dapMeadowOffsetFromDap.y,
+                _dapMeadowInitialPosition.z);
         }
 
         /// <summary>Случайно распределяет Чубиков по карте для новой игры; полянка цветов Дапа переезжает вместе с ним.</summary>
@@ -1434,8 +1549,8 @@ namespace Chubiki.UnityBridge
                 Vector3 prevPos = npc.transform.position;
                 npc.SetSpawnPosition(new Vector3(chosen.x, chosen.y, prevPos.z));
                 placed.Add(chosen);
-                if (npc.ChubikId.Equals("Dap", StringComparison.OrdinalIgnoreCase) && dapFlowerMeadow != null)
-                    dapFlowerMeadow.position += npc.transform.position - prevPos;
+                if (npc.ChubikId.Equals("Dap", StringComparison.OrdinalIgnoreCase))
+                    MoveDapMeadowTo(npc.transform.position);
             }
 
             _butterflySpawnedOnDapFlowers = false;

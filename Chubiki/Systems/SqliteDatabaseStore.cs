@@ -60,7 +60,8 @@ namespace Chubiki.Systems
                     CREATE TABLE IF NOT EXISTS GameSaves (
                         PlayerId INTEGER PRIMARY KEY, Difficulty TEXT NOT NULL, ElapsedSeconds REAL NOT NULL,
                         PlayerMood INTEGER NOT NULL, ButterflyPickedUp INTEGER NOT NULL DEFAULT 0,
-                        ButterflyDelivered INTEGER NOT NULL DEFAULT 0, ChubikStates TEXT NOT NULL, SavedAt TEXT NOT NULL,
+                        ButterflyDelivered INTEGER NOT NULL DEFAULT 0, ChubikStates TEXT NOT NULL,
+                        WorldPositions TEXT NOT NULL DEFAULT '', SavedAt TEXT NOT NULL,
                         FOREIGN KEY (PlayerId) REFERENCES Players(Id));
                     CREATE TABLE IF NOT EXISTS GameContent (
                         Id INTEGER PRIMARY KEY AUTOINCREMENT, Category TEXT NOT NULL, RoleType TEXT NOT NULL,
@@ -85,6 +86,7 @@ namespace Chubiki.Systems
                         ('Tip', 'Tip', 'tip_audio_esc',   '', '', 0, '', '', 0, 'В меню паузы [Esc] можно отдельно настроить громкость «блюм».'),
                         ('Tip', 'Tip', 'tip_mood_hard',   '', '', 0, '', '', 0, 'На сложности Hard подсказки прячутся, если настроение ниже 45.');");
                 TryExec(db.Handle, "ALTER TABLE Players ADD COLUMN PasswordHash TEXT NOT NULL DEFAULT '';");
+                TryExec(db.Handle, "ALTER TABLE GameSaves ADD COLUMN WorldPositions TEXT NOT NULL DEFAULT '';");
                 TryExec(db.Handle, "ALTER TABLE GameRecords ADD COLUMN FoundCount INTEGER NOT NULL DEFAULT 4;");
                 TryExec(db.Handle, "ALTER TABLE GameRecords ADD COLUMN EndingTitle TEXT NOT NULL DEFAULT 'Все Чубики собраны';");
                 _sqliteAvailable = true;
@@ -257,12 +259,12 @@ namespace Chubiki.Systems
             string states = string.Join("|", save.Chubiks.Select(kv =>
                 $"{kv.Key}:{kv.Value.Mood}:{(kv.Value.IsFound ? 1 : 0)}:{(kv.Value.IsOffended ? 1 : 0)}"));
             using var stmt = Prepare(db, @"
-                INSERT INTO GameSaves (PlayerId, Difficulty, ElapsedSeconds, PlayerMood, ButterflyPickedUp, ButterflyDelivered, ChubikStates, SavedAt)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                INSERT INTO GameSaves (PlayerId, Difficulty, ElapsedSeconds, PlayerMood, ButterflyPickedUp, ButterflyDelivered, ChubikStates, WorldPositions, SavedAt)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
                 ON CONFLICT(PlayerId) DO UPDATE SET
                     Difficulty=excluded.Difficulty, ElapsedSeconds=excluded.ElapsedSeconds, PlayerMood=excluded.PlayerMood,
                     ButterflyPickedUp=excluded.ButterflyPickedUp, ButterflyDelivered=excluded.ButterflyDelivered,
-                    ChubikStates=excluded.ChubikStates, SavedAt=excluded.SavedAt;");
+                    ChubikStates=excluded.ChubikStates, WorldPositions=excluded.WorldPositions, SavedAt=excluded.SavedAt;");
             sqlite3_bind_int(stmt.Handle, 1, save.PlayerId);
             BindText(stmt.Handle, 2, save.Difficulty.ToString());
             sqlite3_bind_double(stmt.Handle, 3, Math.Max(0, save.ElapsedSeconds));
@@ -270,7 +272,8 @@ namespace Chubiki.Systems
             sqlite3_bind_int(stmt.Handle, 5, save.ButterflyPickedUp ? 1 : 0);
             sqlite3_bind_int(stmt.Handle, 6, save.ButterflyDelivered ? 1 : 0);
             BindText(stmt.Handle, 7, states);
-            BindText(stmt.Handle, 8, FormatDate(DateTime.Now));
+            BindText(stmt.Handle, 8, save.WorldPositions ?? string.Empty);
+            BindText(stmt.Handle, 9, FormatDate(DateTime.Now));
             sqlite3_step(stmt.Handle);
             return true;
         }, () => false);
@@ -279,7 +282,7 @@ namespace Chubiki.Systems
         public GameSaveData? LoadGameState(int playerId) => playerId <= 0 ? null : WithDb<GameSaveData?>(db =>
         {
             using var stmt = Prepare(db, @"
-                SELECT p.Nickname, s.Difficulty, s.ElapsedSeconds, s.PlayerMood, s.ButterflyPickedUp, s.ButterflyDelivered, s.ChubikStates, s.SavedAt
+                SELECT p.Nickname, s.Difficulty, s.ElapsedSeconds, s.PlayerMood, s.ButterflyPickedUp, s.ButterflyDelivered, s.ChubikStates, s.SavedAt, s.WorldPositions
                 FROM GameSaves s JOIN Players p ON p.Id = s.PlayerId WHERE s.PlayerId = ?1 LIMIT 1;");
             sqlite3_bind_int(stmt.Handle, 1, playerId);
             if (sqlite3_step(stmt.Handle) != SQLITE_ROW) return null;
@@ -293,7 +296,8 @@ namespace Chubiki.Systems
                 PlayerMood = Math.Clamp(sqlite3_column_int(stmt.Handle, 3), 0, 100),
                 ButterflyPickedUp = sqlite3_column_int(stmt.Handle, 4) != 0,
                 ButterflyDelivered = sqlite3_column_int(stmt.Handle, 5) != 0,
-                SavedAt = ParseDate(ReadText(stmt.Handle, 7, ""), DateTime.Now)
+                SavedAt = ParseDate(ReadText(stmt.Handle, 7, ""), DateTime.Now),
+                WorldPositions = ReadText(stmt.Handle, 8, string.Empty)
             };
 
             foreach (string entry in ReadText(stmt.Handle, 6, "").Split('|', StringSplitOptions.RemoveEmptyEntries))

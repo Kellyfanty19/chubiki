@@ -260,12 +260,12 @@ namespace Chubiki.UnityBridge
             (_plobSpawnInterval, _plobMaxMonoliths) = CurrentDifficulty switch
             {
                 DifficultyLevel.Easy => (3.4f, 4),
-                DifficultyLevel.Hard => (1.65f, 9),
+                DifficultyLevel.Hard => (1.05f, 14),
                 _ => (2.5f, 6)
             };
 
             Vector3[] offsets = CurrentDifficulty == DifficultyLevel.Hard
-                ? new Vector3[] { new(dirX * 3.4f, 1.3f, 0f), new(dirX * 3.4f, -1.3f, 0f), new(dirX * 4.9f, 0f, 0f) }
+                ? new Vector3[] { new(dirX * 3.4f, 1.3f, 0f), new(dirX * 3.4f, -1.3f, 0f), new(dirX * 4.9f, 0f, 0f), new(dirX * 2.5f, 0f, 0f) }
                 : new Vector3[] { new(dirX * 3.4f, 1.3f, 0f), new(dirX * 3.4f, -1.3f, 0f) };
             for (int i = 0; i < offsets.Length; i++)
             {
@@ -355,7 +355,7 @@ namespace Chubiki.UnityBridge
             (_blimTotalSteps, _fnfScrollSpeed, _fnfSpawnInterval, _fnfIntervalJitter, _fnfBurstChance, _blimMissPenalty) = CurrentDifficulty switch
             {
                 DifficultyLevel.Easy => (Random.Range(4, 7), Random.Range(1.75f, 2.25f), Random.Range(1.00f, 1.30f), 0.12f, 0f, -6),
-                DifficultyLevel.Hard => (Random.Range(7, 11), Random.Range(2.85f, 3.45f), Random.Range(0.62f, 0.88f), 0.24f, 0.35f, -9),
+                DifficultyLevel.Hard => (Random.Range(10, 15), Random.Range(4.2f, 5.0f), Random.Range(0.40f, 0.56f), 0.16f, 0.45f, -11),
                 _ => (Random.Range(6, 9), Random.Range(2.35f, 2.85f), Random.Range(0.78f, 1.05f), 0.18f, 0.20f, -8)
             };
 
@@ -473,7 +473,8 @@ namespace Chubiki.UnityBridge
             {
                 float nextDelay = _fnfSpawnInterval + Random.Range(-_fnfIntervalJitter, _fnfIntervalJitter);
                 if (_fnfBurstChance > 0f && Random.value < _fnfBurstChance) nextDelay *= 0.65f;
-                _fnfSpawnTimer = Mathf.Max(0.42f, nextDelay);
+                float minSpawnDelay = CurrentDifficulty == DifficultyLevel.Hard ? 0.26f : 0.42f;
+                _fnfSpawnTimer = Mathf.Max(minSpawnDelay, nextDelay);
                 SpawnRandomFnfNote();
             }
 
@@ -512,7 +513,8 @@ namespace Chubiki.UnityBridge
                 if (d < bestDist) { bestDist = d; bestIdx = i; }
             }
 
-            if (bestIdx >= 0 && bestDist <= 0.78f)
+            float hitWindow = CurrentDifficulty == DifficultyLevel.Hard ? 0.62f : 0.78f;
+            if (bestIdx >= 0 && bestDist <= hitWindow)
             {
                 ReturnFnfNoteToPool(_fnfNotes[bestIdx].Go);
                 _fnfNotes.RemoveAt(bestIdx);
@@ -590,7 +592,7 @@ namespace Chubiki.UnityBridge
             (_nanoFleeSpeed, _nanoCatchDist, _nanoEscortSpeed, _nanoFollowDist) = CurrentDifficulty switch
             {
                 DifficultyLevel.Easy => (4.3f, 3.0f, 5.0f, 7.5f),
-                DifficultyLevel.Hard => (6.5f, 2.2f, 6.0f, 4.8f),
+                DifficultyLevel.Hard => (7.7f, 1.95f, 7.5f, 4.2f),
                 _ => (5.3f, 2.6f, 5.4f, 6.0f)
             };
             _nanoActive = true; _nanoRunningAway = startWithRunAway;
@@ -695,7 +697,7 @@ namespace Chubiki.UnityBridge
             (_dapSpawnInterval, _dapMaxHills, _dapClearRadius, _dapWalkSpeed) = CurrentDifficulty switch
             {
                 DifficultyLevel.Easy => (0.85f, 5, 4.8f, 3.6f),
-                DifficultyLevel.Hard => (0.28f, 12, 3.6f, 2.9f),
+                DifficultyLevel.Hard => (0.14f, 18, 3.2f, 2.6f),
                 _ => (0.48f, 8, 4.2f, 3.2f)
             };
             _dapActive = true; _dapHillSpawnTimer = 0.10f; _dapHillsCleared = 0; _dapVel = Vector2.zero;
@@ -737,13 +739,15 @@ namespace Chubiki.UnityBridge
 
             Vector3 chosen = Vector3.zero;
             bool found = false;
+            float playerClear = CurrentDifficulty == DifficultyLevel.Hard ? 1.75f : 2.2f;
+            float hillSpacing = CurrentDifficulty == DifficultyLevel.Hard ? 1.45f : 1.9f;
             for (int attempt = 0; attempt < 6; attempt++)
             {
                 Vector3 c = new(Random.Range(minX, maxX), Random.Range(minY, maxY), 0f);
-                if (Vector2.Distance(c, playerTransform.position) < 2.2f || Vector2.Distance(c, dapNpc.transform.position) < 1.8f) continue;
+                if (Vector2.Distance(c, playerTransform.position) < playerClear || Vector2.Distance(c, dapNpc.transform.position) < 1.8f) continue;
                 bool overlaps = false;
                 for (int j = 0; j < _dapHills.Count; j++)
-                    if (_dapHills[j].Go != null && Vector2.Distance(c, _dapHills[j].BasePos) < 1.9f) { overlaps = true; break; }
+                    if (_dapHills[j].Go != null && Vector2.Distance(c, _dapHills[j].BasePos) < hillSpacing) { overlaps = true; break; }
                 if (!overlaps) { chosen = c; found = true; break; }
             }
             if (!found) return;
@@ -820,10 +824,11 @@ namespace Chubiki.UnityBridge
                     continue;
                 }
 
-                if (h.Age < DapHillRiseDuration)
+                float riseDuration = CurrentDifficulty == DifficultyLevel.Hard ? 0.16f : DapHillRiseDuration;
+                if (h.Age < riseDuration)
                 {
                     h.Age += Time.deltaTime;
-                    float t = Mathf.Clamp01(h.Age / DapHillRiseDuration), ease = 1f - (1f - t) * (1f - t);
+                    float t = Mathf.Clamp01(h.Age / riseDuration), ease = 1f - (1f - t) * (1f - t);
                     ApplyHillVisual(h, Mathf.Lerp(1.15f, 1f, ease), ease, Mathf.Lerp(-0.55f, 0f, ease), Mathf.Lerp(0.25f, 1f, ease), t >= 0.35f);
                 }
                 else
